@@ -33,6 +33,7 @@ describe("APP_VERSION", () => {
   it("yalnız sunucu dosyalarından import edilir (istemci, _components, src/lib ve scripts dışı)", () => {
     const importers = importersOfAppVersion();
     expect(importers).toContain("src/app/api/v1/health/ready/route.ts");
+    expect(importers).toContain("src/app/giris/page.tsx");
     for (const rel of importers) {
       const source = readFileSync(path.join(ROOT, rel), "utf8");
       expect(source, rel).not.toMatch(/^\s*["']use client["']/m);

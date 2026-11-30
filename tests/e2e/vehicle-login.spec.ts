@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   SEED_RAW_PLATES,
@@ -41,6 +42,12 @@ import {
  */
 
 const OWNER_PLATE = SEED_RAW_PLATES.vehicleA1;
+
+/** Beklenen sürüm, sayfadan ve ready ucundan bağımsız olarak kök
+ * `package.json`'dan okunur. */
+const PACKAGE_VERSION: unknown = JSON.parse(
+  readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+).version;
 
 async function fillLoginForm(page: Page, plate: string, password: string): Promise<void> {
   await page.goto("/giris");
@@ -227,6 +234,38 @@ test.describe("Araç girişi (/giris)", () => {
     await expect
       .poll(() => page.evaluate(() => document.scrollingElement?.scrollWidth ?? 0))
       .toBeLessThanOrEqual(320);
+  });
+
+  test("aydınlatma bağlantısının altında 'Sürüm <package.json sürümü>' görünür; ready ucu aynı sürümü döner", async ({
+    page,
+  }) => {
+    expect(typeof PACKAGE_VERSION).toBe("string");
+    const expectedLabel = `Sürüm ${PACKAGE_VERSION as string}`;
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/giris");
+    const versionLine = page.getByText(expectedLabel, { exact: true });
+    await expect(versionLine).toBeVisible();
+    await expect(page.getByText(/^Sürüm /)).toHaveCount(1);
+    await expect(versionLine).toHaveClass(/\bds-hint\b/);
+    await expect(versionLine).toHaveCSS("text-align", "center");
+
+    const privacyLink = page.getByRole("link", {
+      name: "Kişisel verilerin korunması: aydınlatma metni",
+    });
+    const linkBox = await privacyLink.boundingBox();
+    const versionBox = await versionLine.boundingBox();
+    expect(linkBox).not.toBeNull();
+    expect(versionBox).not.toBeNull();
+    expect(versionBox!.y).toBeGreaterThanOrEqual(linkBox!.y + linkBox!.height);
+    expect(versionBox!.x + versionBox!.width).toBeLessThanOrEqual(320);
+    await expect
+      .poll(() => page.evaluate(() => document.scrollingElement?.scrollWidth ?? 0))
+      .toBeLessThanOrEqual(320);
+
+    const ready = await page.request.get("/api/v1/health/ready");
+    expect(ready.status()).toBe(200);
+    expect(await ready.json()).toEqual({ status: "ok", version: PACKAGE_VERSION });
   });
 });
 

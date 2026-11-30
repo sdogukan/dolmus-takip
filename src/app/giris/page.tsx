@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { LoginForm } from "../_components/login-form";
 import { PrivacyNoticeLink } from "../_components/privacy-notice-link";
-import { LOGIN_HELP_TEXT, VEHICLE_LOGIN_RESULT_MESSAGES } from "../../lib/messages";
+import { APP_VERSION } from "../../lib/app-version";
+import {
+  formatAppVersionLabel,
+  LOGIN_HELP_TEXT,
+  VEHICLE_LOGIN_RESULT_MESSAGES,
+} from "../../lib/messages";
 
 /**
  * /giris — araç girişi (giriş gerektirmeyen sayfa). T1.2 ADIM 2/2, S1.2;
@@ -45,6 +50,8 @@ export default function GirisPage() {
         defaultRedirectPath="/sofor"
       />
       <PrivacyNoticeLink />
+      {/* Sunucu bileşeni: istemciye yalnız sürüm metni gider, package.json değil. */}
+      <p className="ds-hint text-center">{formatAppVersionLabel(APP_VERSION)}</p>
     </main>
   );
 }

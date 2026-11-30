@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   COMMON_SCREEN_MESSAGES,
   ERROR_CODE_MESSAGES,
+  formatAppVersionLabel,
   getErrorMessage,
   PERSON_ANONYMIZE_MESSAGES,
   PRIVACY_NOTICE,
@@ -162,6 +163,11 @@ describe("messages", () => {
     expect(WORK_ENTRY_MESSAGES.editTitle).toBe("Kaydı düzenle");
     expect(WORK_ENTRY_MESSAGES.correctUnknownResult).not.toMatch(/Henüz kaydedilmedi/);
     expect(COMMON_SCREEN_MESSAGES.correctedAndConfirmed).toBe("Kayıt düzeltildi ve onaylandı.");
+  });
+
+  it("sürüm satırı 'Sürüm {sürüm}' biçimindedir; sürüm metni değiştirilmeden eklenir", () => {
+    expect(formatAppVersionLabel("0.1.0")).toBe("Sürüm 0.1.0");
+    expect(formatAppVersionLabel("1.2.3-rc.1")).toBe("Sürüm 1.2.3-rc.1");
   });
 });
 

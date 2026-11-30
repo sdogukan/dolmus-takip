@@ -271,6 +271,16 @@ export const LOGIN_HELP_TEXT =
   "Giriş yapamıyorsan hesabını açan ekipten yardım al.";
 
 /**
+ * Araç girişinin (`../app/giris/page.tsx`) en altındaki sürüm satırı
+ * ("Sürüm 0.1.0"). Sürüm değeri burada İÇE AKTARILMAZ: bu dosya istemci
+ * bileşenlerince de yüklenir; değeri sunucu bileşeni `./app-version.ts`'ten
+ * okuyup geçirir.
+ */
+export function formatAppVersionLabel(version: string): string {
+  return `Sürüm ${version}`;
+}
+
+/**
  * `code` bilinen bir hata koduysa Türkçe ekran metnini döner; bilinmeyen
  * kod için `undefined` döner (UYDURMA fallback metin YAZILMAZ — çağıran
  * ekran kendi genel hata metnini seçer).

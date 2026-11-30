@@ -8,9 +8,14 @@ import { GET as readyRoute } from "../../src/app/api/v1/health/ready/route";
 import { resetAppDbForTests } from "../../src/server/data/app-db";
 import { createDb, openDatabaseConnection } from "../../src/server/data/db";
 
+/** Beklenen sürüm, route'tan bağımsız olarak kök `package.json`'dan okunur. */
+const PACKAGE_VERSION: unknown = JSON.parse(
+  fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"),
+).version;
+
 /**
  * GET /api/v1/health/ready — gerçek geçici SQLite dosyası.
- * 503 gövdesi yol/SQL/migration ayrıntısı taşımaz; live DB'ye dokunmaz.
+ * 503 gövdesi yol/SQL/migration ayrıntısı ve sürüm taşımaz; live DB'ye dokunmaz.
  */
 describe("GET /api/v1/health/ready", () => {
   let dir: string;
@@ -52,6 +57,7 @@ describe("GET /api/v1/health/ready", () => {
       message: "Sunucu şu anda hazır değil. Az sonra tekrar deneyin.",
     });
     expect(typeof body.request_id).toBe("string");
+    expect(body).not.toHaveProperty("version");
     expect(text).not.toContain(dir);
     expect(text).not.toContain("app.sqlite");
     expect(text.toLowerCase()).not.toContain("select");
@@ -64,11 +70,13 @@ describe("GET /api/v1/health/ready", () => {
     expect(logged.toLowerCase()).not.toContain("select");
   }
 
-  it("migrate edilmiş DB'de 200 {status:'ok'} döner", async () => {
+  it("migrate edilmiş DB'de 200 {status:'ok', version} döner (sürüm package.json'dan)", async () => {
     migrateDb();
     const response = readyRoute();
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: "ok" });
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(typeof PACKAGE_VERSION).toBe("string");
+    expect(await response.json()).toEqual({ status: "ok", version: PACKAGE_VERSION });
     expect(errorSpy).not.toHaveBeenCalled();
   });
 

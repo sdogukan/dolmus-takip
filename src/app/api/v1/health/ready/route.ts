@@ -2,6 +2,10 @@
  * Readiness kontrolü: DB açılabiliyor, migration'lar uygulanmış ve küçük bir
  * uygulama tablosu okunabiliyor mu?
  *
+ * 200 gövdesi `{ status: "ok", version }`: `version` derleme anında kök
+ * `package.json`'dan alınır (`src/lib/app-version.ts`). 503 gövdesi sürüm
+ * taşımaz.
+ *
  * `../live/route.ts` DB'ye dokunmaz; bu uç yalnız localhost'a açık (Caddy
  * `/api/v1/health/*` yolunu dışarıya 404 verir) sistem sağlık denetiminin
  * DB hazırlığını sorduğu ayrı uçtur.
@@ -11,6 +15,7 @@
  * Drizzle sorgu hatası SQL'i ve parametreleri mesajında taşıdığından, log
  * satırına yalnız hata sınıfı adı ve (varsa) SQLite kodu yazılır.
  */
+import { APP_VERSION } from "../../../../../lib/app-version";
 import { getAppDb } from "../../../../../server/data/app-db";
 import {
   generateRequestId,
@@ -33,7 +38,7 @@ export function GET(): Response {
     const db = getAppDb();
     db.$client.prepare("SELECT 1 FROM businesses LIMIT 1").get();
     return NextResponse.json(
-      { status: "ok" },
+      { status: "ok", version: APP_VERSION },
       { status: 200, headers: { "Cache-Control": "private, no-store" } },
     );
   } catch (error) {

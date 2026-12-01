@@ -15,7 +15,8 @@ const PACKAGE_VERSION: unknown = JSON.parse(
 
 /**
  * GET /api/v1/health/ready — gerçek geçici SQLite dosyası.
- * 503 gövdesi yol/SQL/migration ayrıntısı ve sürüm taşımaz; live DB'ye dokunmaz.
+ * 503 gövdesi yol/SQL/migration ayrıntısı, sürüm ve çalışma süresi taşımaz;
+ * live DB'ye dokunmaz.
  */
 describe("GET /api/v1/health/ready", () => {
   let dir: string;
@@ -58,6 +59,7 @@ describe("GET /api/v1/health/ready", () => {
     });
     expect(typeof body.request_id).toBe("string");
     expect(body).not.toHaveProperty("version");
+    expect(body).not.toHaveProperty("uptimeSeconds");
     expect(text).not.toContain(dir);
     expect(text).not.toContain("app.sqlite");
     expect(text.toLowerCase()).not.toContain("select");
@@ -70,14 +72,45 @@ describe("GET /api/v1/health/ready", () => {
     expect(logged.toLowerCase()).not.toContain("select");
   }
 
-  it("migrate edilmiş DB'de 200 {status:'ok', version} döner (sürüm package.json'dan)", async () => {
+  it("migrate edilmiş DB'de 200 {status:'ok', version, uptimeSeconds} döner (sürüm package.json'dan, süre süreçten)", async () => {
     migrateDb();
-    const response = readyRoute();
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(typeof PACKAGE_VERSION).toBe("string");
-    expect(await response.json()).toEqual({ status: "ok", version: PACKAGE_VERSION });
+    const uptimeSpy = vi.spyOn(process, "uptime").mockReturnValue(3725.9);
+    try {
+      const response = readyRoute();
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(typeof PACKAGE_VERSION).toBe("string");
+      // Kesir aşağı yuvarlanır: 3725.9 → 3725 (yukarı yuvarlama 3726 verirdi).
+      expect(await response.json()).toEqual({
+        status: "ok",
+        version: PACKAGE_VERSION,
+        uptimeSeconds: 3725,
+      });
+      expect(uptimeSpy).toHaveBeenCalled();
+    } finally {
+      uptimeSpy.mockRestore();
+    }
     expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it("200 gövdesindeki uptimeSeconds gerçek süreç çalışma süresinden alınan negatif olmayan tam sayıdır", async () => {
+    migrateDb();
+    const before = Math.floor(process.uptime());
+    const body = await readyRoute().json();
+    const after = Math.floor(process.uptime());
+    expect(Number.isInteger(body.uptimeSeconds)).toBe(true);
+    expect(body.uptimeSeconds).toBeGreaterThanOrEqual(before);
+    expect(body.uptimeSeconds).toBeLessThanOrEqual(after);
+  });
+
+  it("DB hazır değilken process.uptime çağrılmaz; 503 gövdesi çalışma süresi taşımaz", async () => {
+    const uptimeSpy = vi.spyOn(process, "uptime");
+    try {
+      await expectUnavailable(readyRoute());
+      expect(uptimeSpy).not.toHaveBeenCalled();
+    } finally {
+      uptimeSpy.mockRestore();
+    }
   });
 
   it("eksik DB dosyasında 503 SERVICE_UNAVAILABLE döner ve dosya oluşturmaz", async () => {

@@ -271,13 +271,30 @@ export const LOGIN_HELP_TEXT =
   "Giriş yapamıyorsan hesabını açan ekipten yardım al.";
 
 /**
- * Araç girişinin (`../app/giris/page.tsx`) en altındaki sürüm satırı
- * ("Sürüm 0.1.0"). Sürüm değeri burada İÇE AKTARILMAZ: bu dosya istemci
- * bileşenlerince de yüklenir; değeri sunucu bileşeni `./app-version.ts`'ten
- * okuyup geçirir.
+ * Uygulamanın çalışma süresi metni; en büyük tam birimle, aşağı yuvarlanır:
+ * 60 sn altı "1 dakikadan kısa süredir çalışıyor", 1–59 dk "N dakikadır",
+ * 1–23 sa "N saattir", 1 gün ve üstü "N gündür çalışıyor". Geçersiz değer
+ * (negatif, NaN, sonsuz) için `undefined` döner — uydurma metin YAZILMAZ.
  */
-export function formatAppVersionLabel(version: string): string {
-  return `Sürüm ${version}`;
+export function formatUptimeLabel(seconds: number): string | undefined {
+  if (!Number.isFinite(seconds) || seconds < 0) return undefined;
+  if (seconds < 60) return "1 dakikadan kısa süredir çalışıyor";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} dakikadır çalışıyor`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} saattir çalışıyor`;
+  return `${Math.floor(seconds / 86400)} gündür çalışıyor`;
+}
+
+/**
+ * Araç girişinin (`../app/giris/page.tsx`) en altındaki sürüm satırı
+ * ("Sürüm 0.1.0 · 3 saattir çalışıyor"). Sürüm ve süre değerleri burada
+ * İÇE AKTARILMAZ: bu dosya istemci bileşenlerince de yüklenir; sunucu
+ * bileşeni sürümü `./app-version.ts`'ten, süreyi ready ucunun 200
+ * gövdesinden okuyup geçirir. Süre yoksa veya geçersizse satır yalnız
+ * "Sürüm {sürüm}" olur.
+ */
+export function formatAppVersionLabel(version: string, uptimeSeconds?: number): string {
+  const uptime = uptimeSeconds === undefined ? undefined : formatUptimeLabel(uptimeSeconds);
+  return uptime === undefined ? `Sürüm ${version}` : `Sürüm ${version} · ${uptime}`;
 }
 
 /**

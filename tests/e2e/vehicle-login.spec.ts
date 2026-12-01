@@ -236,15 +236,22 @@ test.describe("Araç girişi (/giris)", () => {
       .toBeLessThanOrEqual(320);
   });
 
-  test("aydınlatma bağlantısının altında 'Sürüm <package.json sürümü>' görünür; ready ucu aynı sürümü döner", async ({
+  test("aydınlatma bağlantısının altında 'Sürüm <package.json sürümü> · <çalışma süresi>' görünür; ready ucu aynı sürümü ve süreyi döner", async ({
     page,
   }) => {
     expect(typeof PACKAGE_VERSION).toBe("string");
-    const expectedLabel = `Sürüm ${PACKAGE_VERSION as string}`;
+    const escapedVersion = (PACKAGE_VERSION as string).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const expectedLabel = new RegExp(
+      `^Sürüm ${escapedVersion} \\u00B7 (1 dakikadan kısa süredir|\\d+ dakikadır|\\d+ saattir|\\d+ gündür) çalışıyor$`,
+    );
+    const readyPaths: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.startsWith("/api/v1/health/")) readyPaths.push(request.url());
+    });
 
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto("/giris");
-    const versionLine = page.getByText(expectedLabel, { exact: true });
+    const versionLine = page.getByText(expectedLabel);
     await expect(versionLine).toBeVisible();
     await expect(page.getByText(/^Sürüm /)).toHaveCount(1);
     await expect(versionLine).toHaveClass(/\bds-hint\b/);
@@ -263,9 +270,20 @@ test.describe("Araç girişi (/giris)", () => {
       .poll(() => page.evaluate(() => document.scrollingElement?.scrollWidth ?? 0))
       .toBeLessThanOrEqual(320);
 
+    // Sayfa (tarayıcı) ready ucuna istek atmaz; süre sunucuda okunur.
+    expect(readyPaths).toEqual([]);
+
+    // Test koşucusunun yerel sunucuya isteği (sayfa isteği değil).
     const ready = await page.request.get("/api/v1/health/ready");
     expect(ready.status()).toBe(200);
-    expect(await ready.json()).toEqual({ status: "ok", version: PACKAGE_VERSION });
+    const readyBody = await ready.json();
+    expect(readyBody).toEqual({
+      status: "ok",
+      version: PACKAGE_VERSION,
+      uptimeSeconds: expect.any(Number),
+    });
+    expect(Number.isInteger(readyBody.uptimeSeconds)).toBe(true);
+    expect(readyBody.uptimeSeconds).toBeGreaterThanOrEqual(0);
   });
 });
 

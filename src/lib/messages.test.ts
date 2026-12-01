@@ -3,6 +3,7 @@ import {
   COMMON_SCREEN_MESSAGES,
   ERROR_CODE_MESSAGES,
   formatAppVersionLabel,
+  formatUptimeLabel,
   getErrorMessage,
   PERSON_ANONYMIZE_MESSAGES,
   PRIVACY_NOTICE,
@@ -168,6 +169,41 @@ describe("messages", () => {
   it("sürüm satırı 'Sürüm {sürüm}' biçimindedir; sürüm metni değiştirilmeden eklenir", () => {
     expect(formatAppVersionLabel("0.1.0")).toBe("Sürüm 0.1.0");
     expect(formatAppVersionLabel("1.2.3-rc.1")).toBe("Sürüm 1.2.3-rc.1");
+  });
+
+  it("çalışma süresi en büyük tam birimle, aşağı yuvarlanarak yazılır (birim sınırları)", () => {
+    expect(formatUptimeLabel(0)).toBe("1 dakikadan kısa süredir çalışıyor");
+    expect(formatUptimeLabel(59)).toBe("1 dakikadan kısa süredir çalışıyor");
+    expect(formatUptimeLabel(59.9)).toBe("1 dakikadan kısa süredir çalışıyor");
+    expect(formatUptimeLabel(60)).toBe("1 dakikadır çalışıyor");
+    expect(formatUptimeLabel(119)).toBe("1 dakikadır çalışıyor");
+    expect(formatUptimeLabel(120)).toBe("2 dakikadır çalışıyor");
+    expect(formatUptimeLabel(3599)).toBe("59 dakikadır çalışıyor");
+    expect(formatUptimeLabel(3600)).toBe("1 saattir çalışıyor");
+    expect(formatUptimeLabel(7199)).toBe("1 saattir çalışıyor");
+    expect(formatUptimeLabel(86399)).toBe("23 saattir çalışıyor");
+    expect(formatUptimeLabel(86400)).toBe("1 gündür çalışıyor");
+    expect(formatUptimeLabel(172799)).toBe("1 gündür çalışıyor");
+    expect(formatUptimeLabel(400 * 86400)).toBe("400 gündür çalışıyor");
+  });
+
+  it("geçersiz çalışma süresi (negatif, NaN, sonsuz) için metin uydurulmaz", () => {
+    for (const value of [-1, -0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(formatUptimeLabel(value), String(value)).toBeUndefined();
+    }
+  });
+
+  it("sürüm satırı süre varsa 'Sürüm {sürüm} · {süre metni}' biçimindedir (boşluk, U+00B7, boşluk)", () => {
+    expect(formatAppVersionLabel("0.1.0", 0)).toBe("Sürüm 0.1.0 · 1 dakikadan kısa süredir çalışıyor");
+    expect(formatAppVersionLabel("0.1.0", 3600)).toBe("Sürüm 0.1.0 · 1 saattir çalışıyor");
+    expect(formatAppVersionLabel("1.2.3-rc.1", 86400)).toBe("Sürüm 1.2.3-rc.1 · 1 gündür çalışıyor");
+  });
+
+  it("süre yoksa veya geçersizse sürüm satırı tam olarak 'Sürüm {sürüm}' olur", () => {
+    expect(formatAppVersionLabel("0.1.0", undefined)).toBe("Sürüm 0.1.0");
+    for (const value of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(formatAppVersionLabel("0.1.0", value), String(value)).toBe("Sürüm 0.1.0");
+    }
   });
 });
 

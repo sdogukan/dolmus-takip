@@ -1,11 +1,12 @@
 /**
  * YALNIZ SUNUCU: /giris sürüm satırının çalışma süresi, sunucu saati, saat
- * dilimi ve ortamı, ready ucunun (`../api/v1/health/ready/route.ts`) AYNI
- * süreç içinde çağrılan GET'inin 200 gövdesindeki `uptimeSeconds`,
- * `serverTime`, `timeZone` ve `environment` alanlarından okunur — tarayıcı bu
- * uca istek atmaz (Caddy onu dışarıya 404 verir) ve süre/saat burada
- * hesaplanmaz. Dört değer de TEK ready çağrısının TEK gövdesinden çıkar (iki
- * çağrı DB okumasını ve 503 logunu ikiler).
+ * dilimi, ortamı ve Node sürümü, ready ucunun
+ * (`../api/v1/health/ready/route.ts`) AYNI süreç içinde çağrılan GET'inin 200
+ * gövdesindeki `uptimeSeconds`, `serverTime`, `timeZone`, `environment` ve
+ * `nodeVersion` alanlarından okunur — tarayıcı bu uca istek atmaz (Caddy onu
+ * dışarıya 404 verir) ve süre/saat burada hesaplanmaz. Beş değer de TEK ready
+ * çağrısının TEK gövdesinden çıkar (iki çağrı DB okumasını ve 503 logunu
+ * ikiler).
  *
  * `serverTime` yalnız `toISOString()` biçiminde geçerli bir UTC anıysa
  * Europe/Istanbul "HH:MM"e çevrilir (K3, `../../lib/work-time.ts`); cihazın
@@ -22,6 +23,13 @@
  * boşluk taşımayan metinse alınır; kırpılmaz, küçültülmez, çevrilmez. Değer
  * yoksa sayfa `process.env.NODE_ENV`'e ya da başka bir varsayılana düşmez —
  * ortamı sayfa değil ready ucu söyler.
+ *
+ * `nodeVersion` de olduğu gibi gösterilir: yalnız "24.11.0" gibi boş
+ * olmayan RAKAMLAR.RAKAMLAR.RAKAMLAR metniyse alınır. Baştaki "v"
+ * ("v24.11.0"), eksik parça ("24.11"), ön sürüm eki ("24.11.0-pre") veya
+ * baş/son boşluk taşıyan değer kırpılmaz, düzeltilmez, reddedilir. Değer
+ * yoksa sayfa `process.versions.node`'a, `process.version`'a ya da bir
+ * sabite düşmez — Node sürümünü sayfa değil ready ucu söyler.
  *
  * Her istekte yeniden okunur (önbellek yok). Her başarısızlık (503, fırlatma,
  * bozuk gövde, geçersiz değer) ilgili alanı boş bırakır ve sayfa yalnız
@@ -43,6 +51,8 @@ export interface ReadyVersionInfo {
   timeZone?: string;
   /** Ready gövdesindeki ortam, değiştirilmeden (ör. "production"). */
   environment?: string;
+  /** Ready gövdesindeki Node sürümü, değiştirilmeden (ör. "24.11.0"). */
+  nodeVersion?: string;
 }
 
 function readUptimeSeconds(body: object): number | undefined {
@@ -87,6 +97,16 @@ function readEnvironment(body: object): string | undefined {
   return environment.trim() === environment ? environment : undefined;
 }
 
+const NODE_VERSION_PATTERN = /^\d+\.\d+\.\d+$/u;
+
+function readNodeVersion(body: object): string | undefined {
+  if (!("nodeVersion" in body)) return undefined;
+  const { nodeVersion } = body;
+  if (typeof nodeVersion !== "string") return undefined;
+  // Kırpılmaz, "v" atılmaz: biçime birebir uymayan değer reddedilir.
+  return NODE_VERSION_PATTERN.test(nodeVersion) ? nodeVersion : undefined;
+}
+
 export async function readReadyVersionInfo(): Promise<ReadyVersionInfo> {
   try {
     const response = readyGet();
@@ -98,6 +118,7 @@ export async function readReadyVersionInfo(): Promise<ReadyVersionInfo> {
       serverClock: readServerClock(body),
       timeZone: readTimeZone(body),
       environment: readEnvironment(body),
+      nodeVersion: readNodeVersion(body),
     };
   } catch {
     return {};

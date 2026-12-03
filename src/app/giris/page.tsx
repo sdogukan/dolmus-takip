@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 };
 
 export default async function GirisPage() {
-  const { uptimeSeconds, serverClock, timeZone, environment } = await readReadyVersionInfo();
+  const { uptimeSeconds, serverClock, timeZone, environment, nodeVersion } = await readReadyVersionInfo();
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[30rem] flex-col justify-center gap-4 px-4 sm:px-6 py-10">
       <LoginForm
@@ -54,7 +54,7 @@ export default async function GirisPage() {
       <PrivacyNoticeLink />
       {/* Sunucu bileşeni: istemciye yalnız sürüm metni gider, package.json değil. */}
       <p className="ds-hint text-center">
-        {formatAppVersionLabel(APP_VERSION, uptimeSeconds, serverClock, timeZone, environment)}
+        {formatAppVersionLabel(APP_VERSION, uptimeSeconds, serverClock, timeZone, environment, nodeVersion)}
       </p>
     </main>
   );

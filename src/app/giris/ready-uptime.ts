@@ -1,15 +1,22 @@
 /**
- * YALNIZ SUNUCU: /giris sürüm satırının çalışma süresi ve sunucu saati, ready
- * ucunun (`../api/v1/health/ready/route.ts`) AYNI süreç içinde çağrılan
- * GET'inin 200 gövdesindeki `uptimeSeconds` ve `serverTime` alanlarından
- * okunur — tarayıcı bu uca istek atmaz (Caddy onu dışarıya 404 verir) ve
- * süre/saat burada hesaplanmaz. İki değer de TEK ready çağrısının TEK
- * gövdesinden çıkar (iki çağrı DB okumasını ve 503 logunu ikiler).
+ * YALNIZ SUNUCU: /giris sürüm satırının çalışma süresi, sunucu saati ve saat
+ * dilimi, ready ucunun (`../api/v1/health/ready/route.ts`) AYNI süreç içinde
+ * çağrılan GET'inin 200 gövdesindeki `uptimeSeconds`, `serverTime` ve
+ * `timeZone` alanlarından okunur — tarayıcı bu uca istek atmaz (Caddy onu
+ * dışarıya 404 verir) ve süre/saat burada hesaplanmaz. Üç değer de TEK ready
+ * çağrısının TEK gövdesinden çıkar (iki çağrı DB okumasını ve 503 logunu
+ * ikiler).
  *
  * `serverTime` yalnız `toISOString()` biçiminde geçerli bir UTC anıysa
  * Europe/Istanbul "HH:MM"e çevrilir (K3, `../../lib/work-time.ts`); cihazın
  * veya sürecin saat dilimi kullanılmaz. Saat sayfanın sunucuda çizildiği
  * andır, tarayıcıda canlı güncellenmez.
+ *
+ * `timeZone` olduğu gibi gösterilir: yalnız Intl'in saat dilimi olarak kabul
+ * ettiği ve kendi adıyla BİREBİR çözdüğü boş olmayan metinse alınır. Baş/son
+ * boşluklu, yanlış büyük/küçük harfli ya da Intl'in başka bir ada çevirdiği
+ * (takma ad) değer kırpılmaz, düzeltilmez, reddedilir. Değer yoksa sayfa
+ * `WORK_TIME_ZONE`'a düşmez — saat dilimini sayfa değil ready ucu söyler.
  *
  * Her istekte yeniden okunur (önbellek yok). Her başarısızlık (503, fırlatma,
  * bozuk gövde, geçersiz değer) ilgili alanı boş bırakır ve sayfa yalnız
@@ -27,6 +34,8 @@ export interface ReadyVersionInfo {
   uptimeSeconds?: number;
   /** Sunucu saati, Europe/Istanbul "HH:MM". */
   serverClock?: string;
+  /** Ready gövdesindeki saat dilimi, değiştirilmeden (ör. "Europe/Istanbul"). */
+  timeZone?: string;
 }
 
 function readUptimeSeconds(body: object): number | undefined {
@@ -48,13 +57,32 @@ function readServerClock(body: object): string | undefined {
   return istanbulWallClock(serverTime).time;
 }
 
+function readTimeZone(body: object): string | undefined {
+  if (!("timeZone" in body)) return undefined;
+  const { timeZone } = body;
+  if (typeof timeZone !== "string" || timeZone === "") return undefined;
+  try {
+    // Intl adı büyük/küçük harf duyarsız kabul eder ve takma adı başka bir
+    // ada çevirir; yalnız kendi adıyla birebir çözülen değer alınır.
+    const resolved = new Intl.DateTimeFormat("en-US", { timeZone }).resolvedOptions().timeZone;
+    return resolved === timeZone ? timeZone : undefined;
+  } catch {
+    // RangeError: Intl bu metni saat dilimi olarak tanımıyor.
+    return undefined;
+  }
+}
+
 export async function readReadyVersionInfo(): Promise<ReadyVersionInfo> {
   try {
     const response = readyGet();
     if (response.status !== 200) return {};
     const body: unknown = await response.json();
     if (typeof body !== "object" || body === null) return {};
-    return { uptimeSeconds: readUptimeSeconds(body), serverClock: readServerClock(body) };
+    return {
+      uptimeSeconds: readUptimeSeconds(body),
+      serverClock: readServerClock(body),
+      timeZone: readTimeZone(body),
+    };
   } catch {
     return {};
   }

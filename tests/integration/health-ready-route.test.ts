@@ -5,6 +5,7 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as liveRoute } from "../../src/app/api/v1/health/live/route";
 import { GET as readyRoute } from "../../src/app/api/v1/health/ready/route";
+import { WORK_TIME_ZONE } from "../../src/lib/work-time";
 import { getAppDb, resetAppDbForTests } from "../../src/server/data/app-db";
 import { createDb, openDatabaseConnection } from "../../src/server/data/db";
 
@@ -18,8 +19,8 @@ const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 /**
  * GET /api/v1/health/ready — gerçek geçici SQLite dosyası.
- * 503 gövdesi yol/SQL/migration ayrıntısı, sürüm, çalışma süresi ve sunucu
- * saati taşımaz; live DB'ye dokunmaz.
+ * 503 gövdesi yol/SQL/migration ayrıntısı, sürüm, çalışma süresi, sunucu
+ * saati ve saat dilimi taşımaz; live DB'ye dokunmaz.
  */
 describe("GET /api/v1/health/ready", () => {
   let dir: string;
@@ -65,6 +66,8 @@ describe("GET /api/v1/health/ready", () => {
     expect(body).not.toHaveProperty("version");
     expect(body).not.toHaveProperty("uptimeSeconds");
     expect(body).not.toHaveProperty("serverTime");
+    expect(body).not.toHaveProperty("timeZone");
+    expect(text).not.toContain("Europe/Istanbul");
     expect(text).not.toContain(dir);
     expect(text).not.toContain("app.sqlite");
     expect(text.toLowerCase()).not.toContain("select");
@@ -77,7 +80,7 @@ describe("GET /api/v1/health/ready", () => {
     expect(logged.toLowerCase()).not.toContain("select");
   }
 
-  it("migrate edilmiş DB'de 200 {status:'ok', version, uptimeSeconds, serverTime} döner (sürüm package.json'dan, süre süreçten, saat UTC)", async () => {
+  it("migrate edilmiş DB'de 200 {status:'ok', version, uptimeSeconds, serverTime, timeZone} döner (sürüm package.json'dan, süre süreçten, saat UTC, saat dilimi Europe/Istanbul)", async () => {
     migrateDb();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(FIXED_NOW);
@@ -93,6 +96,7 @@ describe("GET /api/v1/health/ready", () => {
         version: PACKAGE_VERSION,
         uptimeSeconds: 3725,
         serverTime: "2026-12-01T18:30:45.123Z",
+        timeZone: "Europe/Istanbul",
       });
       expect(uptimeSpy).toHaveBeenCalled();
     } finally {
@@ -123,6 +127,24 @@ describe("GET /api/v1/health/ready", () => {
     expect(serverMs).toBeLessThanOrEqual(finishedAt);
   });
 
+  it("süreç saat dilimi UTC iken de timeZone Europe/Istanbul'dur (makine/süreç saat dilimi okunmaz)", async () => {
+    migrateDb();
+    const originalTz = process.env.TZ;
+    process.env.TZ = "UTC";
+    try {
+      // Önkoşul: süreç gerçekten UTC'de; resolvedOptions okuyan bir uç "UTC" derdi.
+      expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe("UTC");
+      const response = readyRoute();
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.timeZone).toBe("Europe/Istanbul");
+      expect(body.timeZone).toBe(WORK_TIME_ZONE);
+    } finally {
+      if (originalTz === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTz;
+    }
+  });
+
   it("serverTime ancak sınırlı DB okuması başarıyla döndükten sonra hesaplanır", async () => {
     migrateDb();
     const client = getAppDb().$client;
@@ -149,7 +171,7 @@ describe("GET /api/v1/health/ready", () => {
     }
   });
 
-  it("DB hazır değilken process.uptime ve sunucu saati okunmaz; 503 gövdesi çalışma süresi ve serverTime taşımaz", async () => {
+  it("DB hazır değilken process.uptime ve sunucu saati okunmaz; 503 gövdesi çalışma süresi, serverTime ve timeZone taşımaz", async () => {
     const uptimeSpy = vi.spyOn(process, "uptime");
     const isoSpy = vi.spyOn(Date.prototype, "toISOString");
     try {

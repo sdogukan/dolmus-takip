@@ -298,6 +298,7 @@ test.describe("Araç girişi (/giris)", () => {
       version: PACKAGE_VERSION,
       uptimeSeconds: expect.any(Number),
       serverTime: expect.any(String),
+      timeZone: "Europe/Istanbul",
     });
     expect(Number.isInteger(readyBody.uptimeSeconds)).toBe(true);
     expect(readyBody.uptimeSeconds).toBeGreaterThanOrEqual(0);

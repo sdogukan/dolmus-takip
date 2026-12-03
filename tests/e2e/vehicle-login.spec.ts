@@ -299,6 +299,8 @@ test.describe("Araç girişi (/giris)", () => {
       uptimeSeconds: expect.any(Number),
       serverTime: expect.any(String),
       timeZone: "Europe/Istanbul",
+      // Standalone `server.js` NODE_ENV'i "production" yapar.
+      environment: "production",
     });
     expect(Number.isInteger(readyBody.uptimeSeconds)).toBe(true);
     expect(readyBody.uptimeSeconds).toBeGreaterThanOrEqual(0);

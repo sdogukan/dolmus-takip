@@ -281,9 +281,11 @@ test.describe("Araç girişi (/giris)", () => {
       status: "ok",
       version: PACKAGE_VERSION,
       uptimeSeconds: expect.any(Number),
+      serverTime: expect.any(String),
     });
     expect(Number.isInteger(readyBody.uptimeSeconds)).toBe(true);
     expect(readyBody.uptimeSeconds).toBeGreaterThanOrEqual(0);
+    expect(readyBody.serverTime).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   });
 });
 

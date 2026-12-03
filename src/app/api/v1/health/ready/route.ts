@@ -2,11 +2,14 @@
  * Readiness kontrolü: DB açılabiliyor, migration'lar uygulanmış ve küçük bir
  * uygulama tablosu okunabiliyor mu?
  *
- * 200 gövdesi `{ status: "ok", version, uptimeSeconds }`: `version` derleme
- * anında kök `package.json`'dan alınır (`src/lib/app-version.ts`);
- * `uptimeSeconds` uygulama SÜRECİNİN çalışma süresidir
- * (`Math.floor(process.uptime())`, makinenin değil) ve yalnız başarılı DB
- * okumasından sonra hesaplanır. 503 gövdesi ne sürüm ne çalışma süresi taşır.
+ * 200 gövdesi `{ status: "ok", version, uptimeSeconds, serverTime }`:
+ * `version` derleme anında kök `package.json`'dan alınır
+ * (`src/lib/app-version.ts`); `uptimeSeconds` uygulama SÜRECİNİN çalışma
+ * süresidir (`Math.floor(process.uptime())`, makinenin değil); `serverTime`
+ * UTC ISO 8601'dir (`new Date().toISOString()`, Europe/Istanbul'a çevirmek
+ * tüketen sayfanın işidir). `uptimeSeconds` ve `serverTime` yalnız başarılı
+ * DB okumasından sonra hesaplanır. 503 gövdesi ne sürüm ne çalışma süresi ne
+ * sunucu saati taşır.
  *
  * `../live/route.ts` DB'ye dokunmaz; bu uç yalnız localhost'a açık (Caddy
  * `/api/v1/health/*` yolunu dışarıya 404 verir) sistem sağlık denetiminin
@@ -44,6 +47,7 @@ export function GET(): Response {
         status: "ok",
         version: APP_VERSION,
         uptimeSeconds: Math.floor(process.uptime()),
+        serverTime: new Date().toISOString(),
       },
       { status: 200, headers: { "Cache-Control": "private, no-store" } },
     );

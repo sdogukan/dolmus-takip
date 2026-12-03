@@ -20,7 +20,8 @@ const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 /**
  * GET /api/v1/health/ready — gerçek geçici SQLite dosyası.
  * 503 gövdesi yol/SQL/migration ayrıntısı, sürüm, çalışma süresi, sunucu
- * saati ve saat dilimi taşımaz; live DB'ye dokunmaz.
+ * saati, saat dilimi ve ortam taşımaz; live DB'ye dokunmaz. NODE_ENV
+ * (Vitest'te "test") her testte `vi.stubEnv` ile sabitlenir ve geri alınır.
  */
 describe("GET /api/v1/health/ready", () => {
   let dir: string;
@@ -37,6 +38,7 @@ describe("GET /api/v1/health/ready", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
     errorSpy.mockRestore();
     resetAppDbForTests();
@@ -67,6 +69,7 @@ describe("GET /api/v1/health/ready", () => {
     expect(body).not.toHaveProperty("uptimeSeconds");
     expect(body).not.toHaveProperty("serverTime");
     expect(body).not.toHaveProperty("timeZone");
+    expect(body).not.toHaveProperty("environment");
     expect(text).not.toContain("Europe/Istanbul");
     expect(text).not.toContain(dir);
     expect(text).not.toContain("app.sqlite");
@@ -80,8 +83,9 @@ describe("GET /api/v1/health/ready", () => {
     expect(logged.toLowerCase()).not.toContain("select");
   }
 
-  it("migrate edilmiş DB'de 200 {status:'ok', version, uptimeSeconds, serverTime, timeZone} döner (sürüm package.json'dan, süre süreçten, saat UTC, saat dilimi Europe/Istanbul)", async () => {
+  it("migrate edilmiş DB'de 200 {status:'ok', version, uptimeSeconds, serverTime, timeZone, environment} döner (sürüm package.json'dan, süre süreçten, saat UTC, saat dilimi Europe/Istanbul, ortam NODE_ENV'den)", async () => {
     migrateDb();
+    vi.stubEnv("NODE_ENV", "production");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(FIXED_NOW);
     const uptimeSpy = vi.spyOn(process, "uptime").mockReturnValue(3725.9);
@@ -97,6 +101,7 @@ describe("GET /api/v1/health/ready", () => {
         uptimeSeconds: 3725,
         serverTime: "2026-12-01T18:30:45.123Z",
         timeZone: "Europe/Istanbul",
+        environment: "production",
       });
       expect(uptimeSpy).toHaveBeenCalled();
     } finally {
@@ -143,6 +148,51 @@ describe("GET /api/v1/health/ready", () => {
       if (originalTz === undefined) delete process.env.TZ;
       else process.env.TZ = originalTz;
     }
+  });
+
+  it("environment istek anındaki NODE_ENV değeridir ve değiştirilmeden döner (kırpılmaz, küçültülmez, eşlenmez)", async () => {
+    migrateDb();
+    for (const value of ["production", "development", "test", " Staging "]) {
+      vi.stubEnv("NODE_ENV", value);
+      const response = readyRoute();
+      expect(response.status, value).toBe(200);
+      expect((await response.json()).environment, value).toBe(value);
+    }
+  });
+
+  it("NODE_ENV tanımsızken environment alanı gövdeye girmez (varsayılan uydurulmaz)", async () => {
+    migrateDb();
+    vi.stubEnv("NODE_ENV", undefined);
+    expect(process.env.NODE_ENV).toBeUndefined();
+    const response = readyRoute();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).not.toHaveProperty("environment");
+    expect(Object.keys(body).sort()).toEqual(
+      ["serverTime", "status", "timeZone", "uptimeSeconds", "version"],
+    );
+  });
+
+  it("200 gövdesine NODE_ENV dışında hiçbir ortam değişkeni girmez", async () => {
+    migrateDb();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("APP_ORIGIN", "https://ready-canary.example");
+    vi.stubEnv("DOLMUS_READY_CANARY", "ready-canary-secret");
+    const text = await readyRoute().text();
+    expect(Object.keys(JSON.parse(text)).sort()).toEqual(
+      ["environment", "serverTime", "status", "timeZone", "uptimeSeconds", "version"],
+    );
+    expect(text).not.toContain("ready-canary");
+    expect(text).not.toContain(dir);
+  });
+
+  it("DB hazır değilken 503 gövdesi NODE_ENV değerini taşımaz", async () => {
+    vi.stubEnv("NODE_ENV", "ready-env-canary");
+    const response = readyRoute();
+    const text = await response.clone().text();
+    expect(text).not.toContain("ready-env-canary");
+    await expectUnavailable(response);
+    expect(String(errorSpy.mock.calls[0]?.[0])).not.toContain("ready-env-canary");
   });
 
   it("serverTime ancak sınırlı DB okuması başarıyla döndükten sonra hesaplanır", async () => {

@@ -1,11 +1,11 @@
 /**
- * YALNIZ SUNUCU: /giris sürüm satırının çalışma süresi, sunucu saati ve saat
- * dilimi, ready ucunun (`../api/v1/health/ready/route.ts`) AYNI süreç içinde
- * çağrılan GET'inin 200 gövdesindeki `uptimeSeconds`, `serverTime` ve
- * `timeZone` alanlarından okunur — tarayıcı bu uca istek atmaz (Caddy onu
- * dışarıya 404 verir) ve süre/saat burada hesaplanmaz. Üç değer de TEK ready
- * çağrısının TEK gövdesinden çıkar (iki çağrı DB okumasını ve 503 logunu
- * ikiler).
+ * YALNIZ SUNUCU: /giris sürüm satırının çalışma süresi, sunucu saati, saat
+ * dilimi ve ortamı, ready ucunun (`../api/v1/health/ready/route.ts`) AYNI
+ * süreç içinde çağrılan GET'inin 200 gövdesindeki `uptimeSeconds`,
+ * `serverTime`, `timeZone` ve `environment` alanlarından okunur — tarayıcı bu
+ * uca istek atmaz (Caddy onu dışarıya 404 verir) ve süre/saat burada
+ * hesaplanmaz. Dört değer de TEK ready çağrısının TEK gövdesinden çıkar (iki
+ * çağrı DB okumasını ve 503 logunu ikiler).
  *
  * `serverTime` yalnız `toISOString()` biçiminde geçerli bir UTC anıysa
  * Europe/Istanbul "HH:MM"e çevrilir (K3, `../../lib/work-time.ts`); cihazın
@@ -17,6 +17,11 @@
  * boşluklu, yanlış büyük/küçük harfli ya da Intl'in başka bir ada çevirdiği
  * (takma ad) değer kırpılmaz, düzeltilmez, reddedilir. Değer yoksa sayfa
  * `WORK_TIME_ZONE`'a düşmez — saat dilimini sayfa değil ready ucu söyler.
+ *
+ * `environment` de olduğu gibi gösterilir: yalnız boş olmayan ve baş/sonunda
+ * boşluk taşımayan metinse alınır; kırpılmaz, küçültülmez, çevrilmez. Değer
+ * yoksa sayfa `process.env.NODE_ENV`'e ya da başka bir varsayılana düşmez —
+ * ortamı sayfa değil ready ucu söyler.
  *
  * Her istekte yeniden okunur (önbellek yok). Her başarısızlık (503, fırlatma,
  * bozuk gövde, geçersiz değer) ilgili alanı boş bırakır ve sayfa yalnız
@@ -36,6 +41,8 @@ export interface ReadyVersionInfo {
   serverClock?: string;
   /** Ready gövdesindeki saat dilimi, değiştirilmeden (ör. "Europe/Istanbul"). */
   timeZone?: string;
+  /** Ready gövdesindeki ortam, değiştirilmeden (ör. "production"). */
+  environment?: string;
 }
 
 function readUptimeSeconds(body: object): number | undefined {
@@ -72,6 +79,14 @@ function readTimeZone(body: object): string | undefined {
   }
 }
 
+function readEnvironment(body: object): string | undefined {
+  if (!("environment" in body)) return undefined;
+  const { environment } = body;
+  if (typeof environment !== "string" || environment === "") return undefined;
+  // Kırpılmaz: baş/son boşluklu değer reddedilir.
+  return environment.trim() === environment ? environment : undefined;
+}
+
 export async function readReadyVersionInfo(): Promise<ReadyVersionInfo> {
   try {
     const response = readyGet();
@@ -82,6 +97,7 @@ export async function readReadyVersionInfo(): Promise<ReadyVersionInfo> {
       uptimeSeconds: readUptimeSeconds(body),
       serverClock: readServerClock(body),
       timeZone: readTimeZone(body),
+      environment: readEnvironment(body),
     };
   } catch {
     return {};

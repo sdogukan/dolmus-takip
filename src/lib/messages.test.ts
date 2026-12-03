@@ -258,6 +258,43 @@ describe("messages", () => {
       expect(withoutZone).not.toContain("Saat dilimi");
     }
   });
+
+  it("ortam varsa satırın en sonuna ' · Ortam: {değer}' eklenir; değer değiştirilmez", () => {
+    expect(formatAppVersionLabel("0.1.0", 3600, "09:07", "Europe/Istanbul", "production")).toBe(
+      "Sürüm 0.1.0 · 1 saattir çalışıyor · Sunucu saati 09:07 · Saat dilimi: Europe/Istanbul · Ortam: production",
+    );
+    expect(formatAppVersionLabel("0.1.0", undefined, undefined, undefined, "development")).toBe(
+      "Sürüm 0.1.0 · Ortam: development",
+    );
+    expect(formatAppVersionLabel("0.1.0", 3600, undefined, "UTC", "Staging-2")).toBe(
+      "Sürüm 0.1.0 · 1 saattir çalışıyor · Saat dilimi: UTC · Ortam: Staging-2",
+    );
+    // Değer React metni olarak çizilir; burada kaçışlanmaz veya değiştirilmez.
+    expect(formatAppVersionLabel("0.1.0", undefined, undefined, undefined, "<b>prod</b>")).toBe(
+      "Sürüm 0.1.0 · Ortam: <b>prod</b>",
+    );
+    // Geçersiz süre/saat/boş saat dilimi ortamı düşürmez.
+    expect(formatAppVersionLabel("0.1.0", Number.NaN, "24:00", "", "production")).toBe(
+      "Sürüm 0.1.0 · Ortam: production",
+    );
+  });
+
+  it("ortam yoksa veya boşsa çıktı ortamsız çağrıyla birebir aynıdır", () => {
+    const cases: [number | undefined, string | undefined, string | undefined][] = [
+      [undefined, undefined, undefined],
+      [3600, undefined, undefined],
+      [undefined, "23:59", undefined],
+      [undefined, undefined, "Europe/Istanbul"],
+      [0, "00:05", "Europe/Istanbul"],
+      [Number.NaN, "09:07", "UTC"],
+    ];
+    for (const [uptime, clock, zone] of cases) {
+      const withoutEnvironment = formatAppVersionLabel("0.1.0", uptime, clock, zone);
+      expect(formatAppVersionLabel("0.1.0", uptime, clock, zone, undefined)).toBe(withoutEnvironment);
+      expect(formatAppVersionLabel("0.1.0", uptime, clock, zone, "")).toBe(withoutEnvironment);
+      expect(withoutEnvironment).not.toContain("Ortam");
+    }
+  });
 });
 
 describe("KVKK aydınlatma metni", () => {

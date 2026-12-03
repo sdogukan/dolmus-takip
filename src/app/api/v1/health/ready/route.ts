@@ -2,7 +2,8 @@
  * Readiness kontrolü: DB açılabiliyor, migration'lar uygulanmış ve küçük bir
  * uygulama tablosu okunabiliyor mu?
  *
- * 200 gövdesi `{ status: "ok", version, uptimeSeconds, serverTime, timeZone }`:
+ * 200 gövdesi
+ * `{ status: "ok", version, uptimeSeconds, serverTime, timeZone, environment }`:
  * `version` derleme anında kök `package.json`'dan alınır
  * (`src/lib/app-version.ts`); `uptimeSeconds` uygulama SÜRECİNİN çalışma
  * süresidir (`Math.floor(process.uptime())`, makinenin değil); `serverTime`
@@ -10,9 +11,14 @@
  * tüketen sayfanın işidir). `timeZone` uygulamanın iş saat dilimi sabitidir
  * (K3, `WORK_TIME_ZONE` — `src/lib/work-time.ts`); makinenin/sürecin saat
  * dilimi (`process.env.TZ`, `Intl…resolvedOptions()`) OKUNMAZ, systemd
- * birimi TZ vermediğinden onlar UTC derdi. `uptimeSeconds` ve `serverTime`
- * yalnız başarılı DB okumasından sonra hesaplanır. 503 gövdesi ne sürüm ne
- * çalışma süresi ne sunucu saati ne saat dilimi taşır.
+ * birimi TZ vermediğinden onlar UTC derdi. `environment` istek anında okunan
+ * `process.env.NODE_ENV`'in değiştirilmemiş değeridir; başka hiçbir ortam
+ * değişkeni okunmaz ve tanımsızsa varsayılan uydurulmaz (alan gövdeye
+ * girmez). Next derlemesi bu ifadeyi derleme anında gömer ve standalone
+ * `server.js` NODE_ENV'i "production" yapar; derlenmiş kurulum "production"
+ * döner. `uptimeSeconds`, `serverTime` ve `environment` yalnız başarılı DB
+ * okumasından sonra hesaplanır. 503 gövdesi ne sürüm ne çalışma süresi ne
+ * sunucu saati ne saat dilimi ne ortam taşır.
  *
  * `../live/route.ts` DB'ye dokunmaz; bu uç yalnız localhost'a açık (Caddy
  * `/api/v1/health/*` yolunu dışarıya 404 verir) sistem sağlık denetiminin
@@ -53,6 +59,7 @@ export function GET(): Response {
         uptimeSeconds: Math.floor(process.uptime()),
         serverTime: new Date().toISOString(),
         timeZone: WORK_TIME_ZONE,
+        environment: process.env.NODE_ENV,
       },
       { status: 200, headers: { "Cache-Control": "private, no-store" } },
     );

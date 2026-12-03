@@ -3,7 +3,8 @@
  * uygulama tablosu okunabiliyor mu?
  *
  * 200 gövdesi
- * `{ status: "ok", version, uptimeSeconds, serverTime, timeZone, environment }`:
+ * `{ status: "ok", version, uptimeSeconds, serverTime, timeZone, environment,
+ * nodeVersion }`:
  * `version` derleme anında kök `package.json`'dan alınır
  * (`src/lib/app-version.ts`); `uptimeSeconds` uygulama SÜRECİNİN çalışma
  * süresidir (`Math.floor(process.uptime())`, makinenin değil); `serverTime`
@@ -16,9 +17,13 @@
  * değişkeni okunmaz ve tanımsızsa varsayılan uydurulmaz (alan gövdeye
  * girmez). Next derlemesi bu ifadeyi derleme anında gömer ve standalone
  * `server.js` NODE_ENV'i "production" yapar; derlenmiş kurulum "production"
- * döner. `uptimeSeconds`, `serverTime` ve `environment` yalnız başarılı DB
- * okumasından sonra hesaplanır. 503 gövdesi ne sürüm ne çalışma süresi ne
- * sunucu saati ne saat dilimi ne ortam taşır.
+ * döner. `nodeVersion` istek anında çalışan sürecin `process.versions.node`
+ * değeridir ("24.11.0" gibi, baştaki "v" YOK — `process.version` değil);
+ * ortam değişkeni (ör. `NODE_VERSION`) veya makinedeki başka bir Node
+ * okunmaz, `process.versions`'ın başka hiçbir girdisi gövdeye girmez.
+ * `uptimeSeconds`, `serverTime`, `environment` ve `nodeVersion` yalnız
+ * başarılı DB okumasından sonra hesaplanır. 503 gövdesi ne sürüm ne çalışma
+ * süresi ne sunucu saati ne saat dilimi ne ortam ne Node sürümü taşır.
  *
  * `../live/route.ts` DB'ye dokunmaz; bu uç yalnız localhost'a açık (Caddy
  * `/api/v1/health/*` yolunu dışarıya 404 verir) sistem sağlık denetiminin
@@ -60,6 +65,7 @@ export function GET(): Response {
         serverTime: new Date().toISOString(),
         timeZone: WORK_TIME_ZONE,
         environment: process.env.NODE_ENV,
+        nodeVersion: process.versions.node,
       },
       { status: 200, headers: { "Cache-Control": "private, no-store" } },
     );

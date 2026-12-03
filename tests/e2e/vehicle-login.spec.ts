@@ -236,13 +236,17 @@ test.describe("Araç girişi (/giris)", () => {
       .toBeLessThanOrEqual(320);
   });
 
-  test("aydınlatma bağlantısının altında 'Sürüm <package.json sürümü> · <çalışma süresi> · Sunucu saati HH:MM · Saat dilimi: Europe/Istanbul · Ortam: production' görünür; ready ucu aynı sürümü, süreyi, sunucu saatini, saat dilimini ve ortamı döner", async ({
+  test("aydınlatma bağlantısının altında 'Sürüm <package.json sürümü> · <çalışma süresi> · Sunucu saati HH:MM · Saat dilimi: Europe/Istanbul · Ortam: production · Node: <sunucunun Node sürümü>' görünür; ready ucu aynı sürümü, süreyi, sunucu saatini, saat dilimini, ortamı ve Node sürümünü döner", async ({
     page,
   }) => {
     expect(typeof PACKAGE_VERSION).toBe("string");
     const escapedVersion = (PACKAGE_VERSION as string).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // `webServer.command` standalone sunucuyu bu koşucuyla aynı makinede,
+    // aynı PATH'teki `node` ile başlatır: sunucunun Node sürümü budur.
+    const nodeVersion = process.versions.node;
+    const escapedNodeVersion = nodeVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const expectedLabel = new RegExp(
-      `^Sürüm ${escapedVersion} \\u00B7 (1 dakikadan kısa süredir|\\d+ dakikadır|\\d+ saattir|\\d+ gündür) çalışıyor \\u00B7 Sunucu saati (([01]\\d|2[0-3]):[0-5]\\d) \\u00B7 Saat dilimi: Europe/Istanbul \\u00B7 Ortam: production$`,
+      `^Sürüm ${escapedVersion} \\u00B7 (1 dakikadan kısa süredir|\\d+ dakikadır|\\d+ saattir|\\d+ gündür) çalışıyor \\u00B7 Sunucu saati (([01]\\d|2[0-3]):[0-5]\\d) \\u00B7 Saat dilimi: Europe/Istanbul \\u00B7 Ortam: production \\u00B7 Node: ${escapedNodeVersion}$`,
     );
     // Test koşucusu ve sunucu aynı makinededir: gösterilen saat, sayfa
     // isteğinin öncesi ile sonrası arasındaki bir İstanbul dakikası olmalıdır.
@@ -301,7 +305,9 @@ test.describe("Araç girişi (/giris)", () => {
       timeZone: "Europe/Istanbul",
       // Standalone `server.js` NODE_ENV'i "production" yapar.
       environment: "production",
+      nodeVersion,
     });
+    expect(readyBody.nodeVersion).toMatch(/^\d+\.\d+\.\d+$/);
     expect(Number.isInteger(readyBody.uptimeSeconds)).toBe(true);
     expect(readyBody.uptimeSeconds).toBeGreaterThanOrEqual(0);
     expect(readyBody.serverTime).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);

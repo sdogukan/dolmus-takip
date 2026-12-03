@@ -16,11 +16,44 @@ const PACKAGE_VERSION: unknown = JSON.parse(
 
 const FIXED_NOW = new Date("2026-12-01T18:30:45.123Z");
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const NODE_SEMVER = /^\d+\.\d+\.\d+$/;
+
+/**
+ * `process.versions`'ı geçici olarak okumaları kaydeden bir Proxy ile
+ * değiştirir; `node` okumaları `nodeReads` çağrısı olarak (sıra için),
+ * okunan tüm anahtarlar `keys` dizisine yazılır. `node` verilirse
+ * `process.versions.node` o değeri döner. `restore` özgün tanımı geri koyar.
+ */
+function trackProcessVersions(node?: string): {
+  nodeReads: ReturnType<typeof vi.fn>;
+  keys: PropertyKey[];
+  restore: () => void;
+} {
+  const original = Object.getOwnPropertyDescriptor(process, "versions")!;
+  const nodeReads = vi.fn();
+  const keys: PropertyKey[] = [];
+  const proxy = new Proxy(process.versions, {
+    get(target, key, receiver) {
+      keys.push(key);
+      if (key === "node") {
+        nodeReads();
+        if (node !== undefined) return node;
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  Object.defineProperty(process, "versions", { ...original, value: proxy });
+  return {
+    nodeReads,
+    keys,
+    restore: () => Object.defineProperty(process, "versions", original),
+  };
+}
 
 /**
  * GET /api/v1/health/ready — gerçek geçici SQLite dosyası.
  * 503 gövdesi yol/SQL/migration ayrıntısı, sürüm, çalışma süresi, sunucu
- * saati, saat dilimi ve ortam taşımaz; live DB'ye dokunmaz. NODE_ENV
+ * saati, saat dilimi, ortam ve Node sürümü taşımaz; live DB'ye dokunmaz. NODE_ENV
  * (Vitest'te "test") her testte `vi.stubEnv` ile sabitlenir ve geri alınır.
  */
 describe("GET /api/v1/health/ready", () => {
@@ -70,6 +103,8 @@ describe("GET /api/v1/health/ready", () => {
     expect(body).not.toHaveProperty("serverTime");
     expect(body).not.toHaveProperty("timeZone");
     expect(body).not.toHaveProperty("environment");
+    expect(body).not.toHaveProperty("nodeVersion");
+    expect(text).not.toContain(process.versions.node);
     expect(text).not.toContain("Europe/Istanbul");
     expect(text).not.toContain(dir);
     expect(text).not.toContain("app.sqlite");
@@ -81,9 +116,10 @@ describe("GET /api/v1/health/ready", () => {
     expect(logged).toContain(`request_id=${body.request_id}`);
     expect(logged).not.toContain(dir);
     expect(logged.toLowerCase()).not.toContain("select");
+    expect(logged).not.toContain(process.versions.node);
   }
 
-  it("migrate edilmiş DB'de 200 {status:'ok', version, uptimeSeconds, serverTime, timeZone, environment} döner (sürüm package.json'dan, süre süreçten, saat UTC, saat dilimi Europe/Istanbul, ortam NODE_ENV'den)", async () => {
+  it("migrate edilmiş DB'de 200 {status:'ok', version, uptimeSeconds, serverTime, timeZone, environment, nodeVersion} döner (sürüm package.json'dan, süre süreçten, saat UTC, saat dilimi Europe/Istanbul, ortam NODE_ENV'den, Node sürümü process.versions.node'dan)", async () => {
     migrateDb();
     vi.stubEnv("NODE_ENV", "production");
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -102,6 +138,7 @@ describe("GET /api/v1/health/ready", () => {
         serverTime: "2026-12-01T18:30:45.123Z",
         timeZone: "Europe/Istanbul",
         environment: "production",
+        nodeVersion: process.versions.node,
       });
       expect(uptimeSpy).toHaveBeenCalled();
     } finally {
@@ -169,7 +206,7 @@ describe("GET /api/v1/health/ready", () => {
     const body = await response.json();
     expect(body).not.toHaveProperty("environment");
     expect(Object.keys(body).sort()).toEqual(
-      ["serverTime", "status", "timeZone", "uptimeSeconds", "version"],
+      ["nodeVersion", "serverTime", "status", "timeZone", "uptimeSeconds", "version"],
     );
   });
 
@@ -178,12 +215,103 @@ describe("GET /api/v1/health/ready", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("APP_ORIGIN", "https://ready-canary.example");
     vi.stubEnv("DOLMUS_READY_CANARY", "ready-canary-secret");
+    vi.stubEnv("NODE_VERSION", "0.0.0-ready-canary");
     const text = await readyRoute().text();
     expect(Object.keys(JSON.parse(text)).sort()).toEqual(
-      ["environment", "serverTime", "status", "timeZone", "uptimeSeconds", "version"],
+      ["environment", "nodeVersion", "serverTime", "status", "timeZone", "uptimeSeconds", "version"],
     );
     expect(text).not.toContain("ready-canary");
     expect(text).not.toContain(dir);
+  });
+
+  it("200 gövdesindeki nodeVersion çalışan sürecin process.versions.node değeridir (X.Y.Z, baştaki v yok)", async () => {
+    migrateDb();
+    const response = readyRoute();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.nodeVersion).toBe(process.versions.node);
+    expect(body.nodeVersion).toMatch(NODE_SEMVER);
+    expect(body.nodeVersion.startsWith("v")).toBe(false);
+    // `process.version` "v" önekini taşır; uç onu döndürmez.
+    expect(body.nodeVersion).not.toBe(process.version);
+  });
+
+  it("nodeVersion istek anında yalnız process.versions.node'dan okunur (NODE_VERSION ortam değişkeni ve diğer process.versions girdileri gövdeye girmez)", async () => {
+    migrateDb();
+    vi.stubEnv("NODE_VERSION", "0.0.0");
+    const tracked = trackProcessVersions("99.88.77");
+    let response: Response;
+    try {
+      response = readyRoute();
+    } finally {
+      tracked.restore();
+    }
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(JSON.parse(text).nodeVersion).toBe("99.88.77");
+    expect(tracked.nodeReads).toHaveBeenCalledTimes(1);
+    expect(tracked.keys).toEqual(["node"]);
+    expect(text).not.toContain("0.0.0");
+    expect(text).not.toContain(process.versions.openssl);
+    expect(text).not.toContain(process.versions.v8);
+    expect(text).not.toContain(process.versions.uv);
+  });
+
+  it("nodeVersion ancak sınırlı DB okuması başarıyla döndükten sonra okunur", async () => {
+    migrateDb();
+    const client = getAppDb().$client;
+    const realPrepare = client.prepare.bind(client);
+    let getSpy: ReturnType<typeof vi.spyOn> | undefined;
+    const prepareSpy = vi.spyOn(client, "prepare").mockImplementation(((source: string) => {
+      const statement = realPrepare(source);
+      getSpy = vi.spyOn(statement, "get");
+      return statement;
+    }) as typeof client.prepare);
+    const tracked = trackProcessVersions();
+    try {
+      expect(readyRoute().status).toBe(200);
+    } finally {
+      tracked.restore();
+      prepareSpy.mockRestore();
+    }
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    expect(tracked.nodeReads).toHaveBeenCalledTimes(1);
+    expect(tracked.nodeReads.mock.invocationCallOrder[0]).toBeGreaterThan(
+      getSpy!.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("sınırlı DB okuması fırlatırsa Node sürümü okunmaz; 503 gövdesi ve log satırı nodeVersion taşımaz", async () => {
+    migrateDb();
+    const client = getAppDb().$client;
+    const prepareSpy = vi.spyOn(client, "prepare").mockImplementation(() => {
+      throw Object.assign(new Error("SQLITE_IOERR: disk I/O error"), { code: "SQLITE_IOERR" });
+    });
+    const tracked = trackProcessVersions("99.88.77");
+    let response: Response;
+    try {
+      response = readyRoute();
+    } finally {
+      tracked.restore();
+      prepareSpy.mockRestore();
+    }
+    expect(tracked.nodeReads).not.toHaveBeenCalled();
+    const text = await response.clone().text();
+    expect(text).not.toContain("99.88.77");
+    expect(String(errorSpy.mock.calls[0]?.[0])).not.toContain("99.88.77");
+    await expectUnavailable(response);
+  });
+
+  it("DB dosyası yokken Node sürümü okunmaz ve 503 gövdesi nodeVersion taşımaz", async () => {
+    const tracked = trackProcessVersions();
+    let response: Response;
+    try {
+      response = readyRoute();
+    } finally {
+      tracked.restore();
+    }
+    expect(tracked.nodeReads).not.toHaveBeenCalled();
+    await expectUnavailable(response);
   });
 
   it("DB hazır değilken 503 gövdesi NODE_ENV değerini taşımaz", async () => {

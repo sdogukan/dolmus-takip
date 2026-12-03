@@ -7,7 +7,7 @@ import {
   LOGIN_HELP_TEXT,
   VEHICLE_LOGIN_RESULT_MESSAGES,
 } from "../../lib/messages";
-import { readReadyUptimeSeconds } from "./ready-uptime";
+import { readReadyVersionInfo } from "./ready-uptime";
 
 /**
  * /giris — araç girişi (giriş gerektirmeyen sayfa). T1.2 ADIM 2/2, S1.2;
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 };
 
 export default async function GirisPage() {
-  const uptimeSeconds = await readReadyUptimeSeconds();
+  const { uptimeSeconds, serverClock } = await readReadyVersionInfo();
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[30rem] flex-col justify-center gap-4 px-4 sm:px-6 py-10">
       <LoginForm
@@ -53,7 +53,7 @@ export default async function GirisPage() {
       />
       <PrivacyNoticeLink />
       {/* Sunucu bileşeni: istemciye yalnız sürüm metni gider, package.json değil. */}
-      <p className="ds-hint text-center">{formatAppVersionLabel(APP_VERSION, uptimeSeconds)}</p>
+      <p className="ds-hint text-center">{formatAppVersionLabel(APP_VERSION, uptimeSeconds, serverClock)}</p>
     </main>
   );
 }

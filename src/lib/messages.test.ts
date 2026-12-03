@@ -226,6 +226,38 @@ describe("messages", () => {
       expect(formatAppVersionLabel("0.1.0", undefined, value), JSON.stringify(value)).toBe("Sürüm 0.1.0");
     }
   });
+
+  it("saat dilimi varsa satırın en sonuna ' · Saat dilimi: {değer}' eklenir; değer değiştirilmez", () => {
+    expect(formatAppVersionLabel("0.1.0", 3600, "09:07", "Europe/Istanbul")).toBe(
+      "Sürüm 0.1.0 · 1 saattir çalışıyor · Sunucu saati 09:07 · Saat dilimi: Europe/Istanbul",
+    );
+    expect(formatAppVersionLabel("0.1.0", undefined, undefined, "Europe/Istanbul")).toBe(
+      "Sürüm 0.1.0 · Saat dilimi: Europe/Istanbul",
+    );
+    expect(formatAppVersionLabel("0.1.0", 3600, undefined, "UTC")).toBe(
+      "Sürüm 0.1.0 · 1 saattir çalışıyor · Saat dilimi: UTC",
+    );
+    // Geçersiz süre/saat saat dilimini düşürmez.
+    expect(formatAppVersionLabel("0.1.0", Number.NaN, "24:00", "Europe/Istanbul")).toBe(
+      "Sürüm 0.1.0 · Saat dilimi: Europe/Istanbul",
+    );
+  });
+
+  it("saat dilimi yoksa veya boşsa çıktı saat dilimsiz çağrıyla birebir aynıdır", () => {
+    const cases: [number | undefined, string | undefined][] = [
+      [undefined, undefined],
+      [3600, undefined],
+      [undefined, "23:59"],
+      [0, "00:05"],
+      [Number.NaN, "09:07"],
+    ];
+    for (const [uptime, clock] of cases) {
+      const withoutZone = formatAppVersionLabel("0.1.0", uptime, clock);
+      expect(formatAppVersionLabel("0.1.0", uptime, clock, undefined)).toBe(withoutZone);
+      expect(formatAppVersionLabel("0.1.0", uptime, clock, "")).toBe(withoutZone);
+      expect(withoutZone).not.toContain("Saat dilimi");
+    }
+  });
 });
 
 describe("KVKK aydınlatma metni", () => {

@@ -2,14 +2,17 @@
  * Readiness kontrolü: DB açılabiliyor, migration'lar uygulanmış ve küçük bir
  * uygulama tablosu okunabiliyor mu?
  *
- * 200 gövdesi `{ status: "ok", version, uptimeSeconds, serverTime }`:
+ * 200 gövdesi `{ status: "ok", version, uptimeSeconds, serverTime, timeZone }`:
  * `version` derleme anında kök `package.json`'dan alınır
  * (`src/lib/app-version.ts`); `uptimeSeconds` uygulama SÜRECİNİN çalışma
  * süresidir (`Math.floor(process.uptime())`, makinenin değil); `serverTime`
  * UTC ISO 8601'dir (`new Date().toISOString()`, Europe/Istanbul'a çevirmek
- * tüketen sayfanın işidir). `uptimeSeconds` ve `serverTime` yalnız başarılı
- * DB okumasından sonra hesaplanır. 503 gövdesi ne sürüm ne çalışma süresi ne
- * sunucu saati taşır.
+ * tüketen sayfanın işidir). `timeZone` uygulamanın iş saat dilimi sabitidir
+ * (K3, `WORK_TIME_ZONE` — `src/lib/work-time.ts`); makinenin/sürecin saat
+ * dilimi (`process.env.TZ`, `Intl…resolvedOptions()`) OKUNMAZ, systemd
+ * birimi TZ vermediğinden onlar UTC derdi. `uptimeSeconds` ve `serverTime`
+ * yalnız başarılı DB okumasından sonra hesaplanır. 503 gövdesi ne sürüm ne
+ * çalışma süresi ne sunucu saati ne saat dilimi taşır.
  *
  * `../live/route.ts` DB'ye dokunmaz; bu uç yalnız localhost'a açık (Caddy
  * `/api/v1/health/*` yolunu dışarıya 404 verir) sistem sağlık denetiminin
@@ -21,6 +24,7 @@
  * satırına yalnız hata sınıfı adı ve (varsa) SQLite kodu yazılır.
  */
 import { APP_VERSION } from "../../../../../lib/app-version";
+import { WORK_TIME_ZONE } from "../../../../../lib/work-time";
 import { getAppDb } from "../../../../../server/data/app-db";
 import {
   generateRequestId,
@@ -48,6 +52,7 @@ export function GET(): Response {
         version: APP_VERSION,
         uptimeSeconds: Math.floor(process.uptime()),
         serverTime: new Date().toISOString(),
+        timeZone: WORK_TIME_ZONE,
       },
       { status: 200, headers: { "Cache-Control": "private, no-store" } },
     );

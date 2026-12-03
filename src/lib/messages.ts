@@ -288,19 +288,27 @@ const CLOCK_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/u;
 
 /**
  * Araç girişinin (`../app/giris/page.tsx`) en altındaki sürüm satırı
- * ("Sürüm 0.1.0 · 3 saattir çalışıyor · Sunucu saati 09:07"). Sürüm, süre
- * ve saat değerleri burada İÇE AKTARILMAZ veya HESAPLANMAZ: bu dosya
- * istemci bileşenlerince de yüklenir ve `./work-time.ts` bu dosyayı içe
- * aktarır; sunucu bileşeni sürümü `./app-version.ts`'ten, süreyi ve
- * İstanbul'a çevrilmiş "HH:MM" saati ready ucunun 200 gövdesinden okuyup
- * geçirir. Süre veya saat yoksa ya da geçersizse o parça yazılmaz; ikisi
- * de yoksa satır yalnız "Sürüm {sürüm}" olur.
+ * ("Sürüm 0.1.0 · 3 saattir çalışıyor · Sunucu saati 09:07 · Saat dilimi:
+ * Europe/Istanbul"). Sürüm, süre, saat ve saat dilimi değerleri burada İÇE
+ * AKTARILMAZ veya HESAPLANMAZ: bu dosya istemci bileşenlerince de yüklenir
+ * ve `./work-time.ts` bu dosyayı içe aktarır; sunucu bileşeni sürümü
+ * `./app-version.ts`'ten, süreyi, İstanbul'a çevrilmiş "HH:MM" saati ve
+ * saat dilimini ready ucunun 200 gövdesinden okuyup geçirir (saat dilimini
+ * doğrulamak okuyanın işidir, burada yalnız boş metin elenir). Süre, saat
+ * veya saat dilimi yoksa ya da geçersizse o parça yazılmaz; hiçbiri yoksa
+ * satır yalnız "Sürüm {sürüm}" olur.
  */
-export function formatAppVersionLabel(version: string, uptimeSeconds?: number, serverClock?: string): string {
+export function formatAppVersionLabel(
+  version: string,
+  uptimeSeconds?: number,
+  serverClock?: string,
+  timeZone?: string,
+): string {
   const uptime = uptimeSeconds === undefined ? undefined : formatUptimeLabel(uptimeSeconds);
   const clock =
     serverClock !== undefined && CLOCK_PATTERN.test(serverClock) ? `Sunucu saati ${serverClock}` : undefined;
-  return [`Sürüm ${version}`, uptime, clock].filter((part) => part !== undefined).join(" · ");
+  const zone = timeZone === undefined || timeZone === "" ? undefined : `Saat dilimi: ${timeZone}`;
+  return [`Sürüm ${version}`, uptime, clock, zone].filter((part) => part !== undefined).join(" · ");
 }
 
 /**

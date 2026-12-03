@@ -5,7 +5,7 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as liveRoute } from "../../src/app/api/v1/health/live/route";
 import { GET as readyRoute } from "../../src/app/api/v1/health/ready/route";
-import { resetAppDbForTests } from "../../src/server/data/app-db";
+import { getAppDb, resetAppDbForTests } from "../../src/server/data/app-db";
 import { createDb, openDatabaseConnection } from "../../src/server/data/db";
 
 /** Beklenen sürüm, route'tan bağımsız olarak kök `package.json`'dan okunur. */
@@ -13,10 +13,13 @@ const PACKAGE_VERSION: unknown = JSON.parse(
   fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"),
 ).version;
 
+const FIXED_NOW = new Date("2026-12-01T18:30:45.123Z");
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
 /**
  * GET /api/v1/health/ready — gerçek geçici SQLite dosyası.
- * 503 gövdesi yol/SQL/migration ayrıntısı, sürüm ve çalışma süresi taşımaz;
- * live DB'ye dokunmaz.
+ * 503 gövdesi yol/SQL/migration ayrıntısı, sürüm, çalışma süresi ve sunucu
+ * saati taşımaz; live DB'ye dokunmaz.
  */
 describe("GET /api/v1/health/ready", () => {
   let dir: string;
@@ -33,6 +36,7 @@ describe("GET /api/v1/health/ready", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     errorSpy.mockRestore();
     resetAppDbForTests();
     if (originalDbPath === undefined) delete process.env.DOLMUS_DB_PATH;
@@ -60,6 +64,7 @@ describe("GET /api/v1/health/ready", () => {
     expect(typeof body.request_id).toBe("string");
     expect(body).not.toHaveProperty("version");
     expect(body).not.toHaveProperty("uptimeSeconds");
+    expect(body).not.toHaveProperty("serverTime");
     expect(text).not.toContain(dir);
     expect(text).not.toContain("app.sqlite");
     expect(text.toLowerCase()).not.toContain("select");
@@ -72,8 +77,10 @@ describe("GET /api/v1/health/ready", () => {
     expect(logged.toLowerCase()).not.toContain("select");
   }
 
-  it("migrate edilmiş DB'de 200 {status:'ok', version, uptimeSeconds} döner (sürüm package.json'dan, süre süreçten)", async () => {
+  it("migrate edilmiş DB'de 200 {status:'ok', version, uptimeSeconds, serverTime} döner (sürüm package.json'dan, süre süreçten, saat UTC)", async () => {
     migrateDb();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(FIXED_NOW);
     const uptimeSpy = vi.spyOn(process, "uptime").mockReturnValue(3725.9);
     try {
       const response = readyRoute();
@@ -85,6 +92,7 @@ describe("GET /api/v1/health/ready", () => {
         status: "ok",
         version: PACKAGE_VERSION,
         uptimeSeconds: 3725,
+        serverTime: "2026-12-01T18:30:45.123Z",
       });
       expect(uptimeSpy).toHaveBeenCalled();
     } finally {
@@ -103,13 +111,71 @@ describe("GET /api/v1/health/ready", () => {
     expect(body.uptimeSeconds).toBeLessThanOrEqual(after);
   });
 
-  it("DB hazır değilken process.uptime çağrılmaz; 503 gövdesi çalışma süresi taşımaz", async () => {
+  it("200 gövdesindeki serverTime çağrı penceresi içindeki gerçek saattir ve UTC ISO 8601 biçimindedir", async () => {
+    migrateDb();
+    const startedAt = Date.now();
+    const body = await readyRoute().json();
+    const finishedAt = Date.now();
+    expect(body.serverTime).toMatch(ISO_UTC);
+    const serverMs = Date.parse(body.serverTime);
+    expect(new Date(serverMs).toISOString()).toBe(body.serverTime);
+    expect(serverMs).toBeGreaterThanOrEqual(startedAt);
+    expect(serverMs).toBeLessThanOrEqual(finishedAt);
+  });
+
+  it("serverTime ancak sınırlı DB okuması başarıyla döndükten sonra hesaplanır", async () => {
+    migrateDb();
+    const client = getAppDb().$client;
+    const realPrepare = client.prepare.bind(client);
+    let getSpy: ReturnType<typeof vi.spyOn> | undefined;
+    const prepareSpy = vi.spyOn(client, "prepare").mockImplementation(((source: string) => {
+      const statement = realPrepare(source);
+      getSpy = vi.spyOn(statement, "get");
+      return statement;
+    }) as typeof client.prepare);
+    const isoSpy = vi.spyOn(Date.prototype, "toISOString");
+    try {
+      const response = readyRoute();
+      expect(response.status).toBe(200);
+      expect(prepareSpy).toHaveBeenCalledTimes(1);
+      expect(getSpy).toHaveBeenCalledTimes(1);
+      expect(isoSpy).toHaveBeenCalledTimes(1);
+      expect(isoSpy.mock.invocationCallOrder[0]).toBeGreaterThan(
+        getSpy!.mock.invocationCallOrder[0]!,
+      );
+    } finally {
+      isoSpy.mockRestore();
+      prepareSpy.mockRestore();
+    }
+  });
+
+  it("DB hazır değilken process.uptime ve sunucu saati okunmaz; 503 gövdesi çalışma süresi ve serverTime taşımaz", async () => {
     const uptimeSpy = vi.spyOn(process, "uptime");
+    const isoSpy = vi.spyOn(Date.prototype, "toISOString");
     try {
       await expectUnavailable(readyRoute());
       expect(uptimeSpy).not.toHaveBeenCalled();
+      expect(isoSpy).not.toHaveBeenCalled();
     } finally {
+      isoSpy.mockRestore();
       uptimeSpy.mockRestore();
+    }
+  });
+
+  it("sınırlı DB okuması fırlatırsa 503 döner ve sunucu saati okunmaz", async () => {
+    migrateDb();
+    const client = getAppDb().$client;
+    const prepareSpy = vi.spyOn(client, "prepare").mockImplementation(() => {
+      throw Object.assign(new Error("SQLITE_IOERR: disk I/O error"), { code: "SQLITE_IOERR" });
+    });
+    const isoSpy = vi.spyOn(Date.prototype, "toISOString");
+    try {
+      await expectUnavailable(readyRoute());
+      expect(prepareSpy).toHaveBeenCalledTimes(1);
+      expect(isoSpy).not.toHaveBeenCalled();
+    } finally {
+      isoSpy.mockRestore();
+      prepareSpy.mockRestore();
     }
   });
 

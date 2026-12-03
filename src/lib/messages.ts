@@ -284,17 +284,23 @@ export function formatUptimeLabel(seconds: number): string | undefined {
   return `${Math.floor(seconds / 86400)} gündür çalışıyor`;
 }
 
+const CLOCK_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/u;
+
 /**
  * Araç girişinin (`../app/giris/page.tsx`) en altındaki sürüm satırı
- * ("Sürüm 0.1.0 · 3 saattir çalışıyor"). Sürüm ve süre değerleri burada
- * İÇE AKTARILMAZ: bu dosya istemci bileşenlerince de yüklenir; sunucu
- * bileşeni sürümü `./app-version.ts`'ten, süreyi ready ucunun 200
- * gövdesinden okuyup geçirir. Süre yoksa veya geçersizse satır yalnız
- * "Sürüm {sürüm}" olur.
+ * ("Sürüm 0.1.0 · 3 saattir çalışıyor · Sunucu saati 09:07"). Sürüm, süre
+ * ve saat değerleri burada İÇE AKTARILMAZ veya HESAPLANMAZ: bu dosya
+ * istemci bileşenlerince de yüklenir ve `./work-time.ts` bu dosyayı içe
+ * aktarır; sunucu bileşeni sürümü `./app-version.ts`'ten, süreyi ve
+ * İstanbul'a çevrilmiş "HH:MM" saati ready ucunun 200 gövdesinden okuyup
+ * geçirir. Süre veya saat yoksa ya da geçersizse o parça yazılmaz; ikisi
+ * de yoksa satır yalnız "Sürüm {sürüm}" olur.
  */
-export function formatAppVersionLabel(version: string, uptimeSeconds?: number): string {
+export function formatAppVersionLabel(version: string, uptimeSeconds?: number, serverClock?: string): string {
   const uptime = uptimeSeconds === undefined ? undefined : formatUptimeLabel(uptimeSeconds);
-  return uptime === undefined ? `Sürüm ${version}` : `Sürüm ${version} · ${uptime}`;
+  const clock =
+    serverClock !== undefined && CLOCK_PATTERN.test(serverClock) ? `Sunucu saati ${serverClock}` : undefined;
+  return [`Sürüm ${version}`, uptime, clock].filter((part) => part !== undefined).join(" · ");
 }
 
 /**

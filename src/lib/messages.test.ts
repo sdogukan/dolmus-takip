@@ -205,6 +205,27 @@ describe("messages", () => {
       expect(formatAppVersionLabel("0.1.0", value), String(value)).toBe("Sürüm 0.1.0");
     }
   });
+
+  it("sunucu saati varsa satırın sonuna ' · Sunucu saati HH:MM' eklenir (süreli ve süresiz)", () => {
+    expect(formatAppVersionLabel("0.1.0", 3600, "09:07")).toBe(
+      "Sürüm 0.1.0 · 1 saattir çalışıyor · Sunucu saati 09:07",
+    );
+    expect(formatAppVersionLabel("0.1.0", 0, "00:05")).toBe(
+      "Sürüm 0.1.0 · 1 dakikadan kısa süredir çalışıyor · Sunucu saati 00:05",
+    );
+    expect(formatAppVersionLabel("1.2.3-rc.1", undefined, "23:59")).toBe("Sürüm 1.2.3-rc.1 · Sunucu saati 23:59");
+    expect(formatAppVersionLabel("0.1.0", Number.NaN, "09:07")).toBe("Sürüm 0.1.0 · Sunucu saati 09:07");
+  });
+
+  it("sunucu saati yoksa veya HH:MM (00–23, 00–59) değilse saat parçası yazılmaz", () => {
+    expect(formatAppVersionLabel("0.1.0", 3600, undefined)).toBe("Sürüm 0.1.0 · 1 saattir çalışıyor");
+    for (const value of ["", "NaN:NaN", "24:00", "9:07", "09:7", "09:60", " 09:07", "09:07 ", "09:07:00"]) {
+      expect(formatAppVersionLabel("0.1.0", 3600, value), JSON.stringify(value)).toBe(
+        "Sürüm 0.1.0 · 1 saattir çalışıyor",
+      );
+      expect(formatAppVersionLabel("0.1.0", undefined, value), JSON.stringify(value)).toBe("Sürüm 0.1.0");
+    }
+  });
 });
 
 describe("KVKK aydınlatma metni", () => {

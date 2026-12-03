@@ -236,14 +236,23 @@ test.describe("Araç girişi (/giris)", () => {
       .toBeLessThanOrEqual(320);
   });
 
-  test("aydınlatma bağlantısının altında 'Sürüm <package.json sürümü> · <çalışma süresi>' görünür; ready ucu aynı sürümü ve süreyi döner", async ({
+  test("aydınlatma bağlantısının altında 'Sürüm <package.json sürümü> · <çalışma süresi> · Sunucu saati HH:MM' görünür; ready ucu aynı sürümü, süreyi ve sunucu saatini döner", async ({
     page,
   }) => {
     expect(typeof PACKAGE_VERSION).toBe("string");
     const escapedVersion = (PACKAGE_VERSION as string).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const expectedLabel = new RegExp(
-      `^Sürüm ${escapedVersion} \\u00B7 (1 dakikadan kısa süredir|\\d+ dakikadır|\\d+ saattir|\\d+ gündür) çalışıyor$`,
+      `^Sürüm ${escapedVersion} \\u00B7 (1 dakikadan kısa süredir|\\d+ dakikadır|\\d+ saattir|\\d+ gündür) çalışıyor \\u00B7 Sunucu saati (([01]\\d|2[0-3]):[0-5]\\d)$`,
     );
+    // Test koşucusu ve sunucu aynı makinededir: gösterilen saat, sayfa
+    // isteğinin öncesi ile sonrası arasındaki bir İstanbul dakikası olmalıdır.
+    const istanbulClock = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Istanbul",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    const startedAt = Date.now();
     const readyPaths: string[] = [];
     page.on("request", (request) => {
       if (new URL(request.url()).pathname.startsWith("/api/v1/health/")) readyPaths.push(request.url());
@@ -256,6 +265,13 @@ test.describe("Araç girişi (/giris)", () => {
     await expect(page.getByText(/^Sürüm /)).toHaveCount(1);
     await expect(versionLine).toHaveClass(/\bds-hint\b/);
     await expect(versionLine).toHaveCSS("text-align", "center");
+    const finishedAt = Date.now();
+    const shownClock = expectedLabel.exec((await versionLine.textContent()) ?? "")?.[2];
+    const allowedClocks = new Set<string>();
+    for (let at = startedAt - (startedAt % 60_000); at <= finishedAt; at += 60_000) {
+      allowedClocks.add(istanbulClock.format(at));
+    }
+    expect([...allowedClocks]).toContain(shownClock);
 
     const privacyLink = page.getByRole("link", {
       name: "Kişisel verilerin korunması: aydınlatma metni",
@@ -281,9 +297,11 @@ test.describe("Araç girişi (/giris)", () => {
       status: "ok",
       version: PACKAGE_VERSION,
       uptimeSeconds: expect.any(Number),
+      serverTime: expect.any(String),
     });
     expect(Number.isInteger(readyBody.uptimeSeconds)).toBe(true);
     expect(readyBody.uptimeSeconds).toBeGreaterThanOrEqual(0);
+    expect(readyBody.serverTime).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   });
 });
 

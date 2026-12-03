@@ -8,9 +8,10 @@ import { resetAppDbForTests } from "../../src/server/data/app-db";
 import { createDb, openDatabaseConnection } from "../../src/server/data/db";
 
 /**
- * /giris sürüm satırının süre, sunucu saati ve saat dilimi kaynağı — gerçek
- * ready handler'ı, gerçek geçici SQLite dosyası. Her başarısızlık ilgili alanı
- * boş bırakır, fırlatmaz.
+ * /giris sürüm satırının süre, sunucu saati, saat dilimi ve ortam kaynağı —
+ * gerçek ready handler'ı, gerçek geçici SQLite dosyası. Her başarısızlık
+ * ilgili alanı boş bırakır, fırlatmaz. NODE_ENV (Vitest'te "test") her testte
+ * `vi.stubEnv` ile "production"a sabitlenir ve geri alınır.
  */
 describe("readReadyVersionInfo", () => {
   let dir: string;
@@ -24,9 +25,11 @@ describe("readReadyVersionInfo", () => {
     process.env.DOLMUS_DB_PATH = dbPath;
     resetAppDbForTests();
     errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("NODE_ENV", "production");
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     resetAppDbForTests();
     if (originalDbPath === undefined) delete process.env.DOLMUS_DB_PATH;
@@ -64,6 +67,17 @@ describe("readReadyVersionInfo", () => {
     });
   }
 
+  /** Gerçek ready handler'ının 200 gövdesinde `environment`'ı değiştirir (diğer alanlar gerçek). */
+  function mockEnvironment(environment: unknown): void {
+    const realJson = Response.prototype.json;
+    vi.spyOn(Response.prototype, "json").mockImplementation(async function (this: Response) {
+      const body = (await realJson.call(this)) as Record<string, unknown>;
+      if (environment === undefined) delete body.environment;
+      else body.environment = environment;
+      return body;
+    });
+  }
+
   it("migrate edilmiş DB'de ready 200 gövdesindeki süreç çalışma süresini ve İstanbul saatini döner", async () => {
     migrateDb();
     const before = Math.floor(process.uptime());
@@ -74,6 +88,7 @@ describe("readReadyVersionInfo", () => {
     expect(info.uptimeSeconds).toBeLessThanOrEqual(after);
     expect(info.serverClock).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
     expect(info.timeZone).toBe("Europe/Istanbul");
+    expect(info.environment).toBe("production");
     expect(errorSpy).not.toHaveBeenCalled();
   });
 
@@ -93,6 +108,7 @@ describe("readReadyVersionInfo", () => {
         uptimeSeconds: expect.any(Number),
         serverClock: "09:07",
         timeZone: "Europe/Istanbul",
+        environment: "production",
       });
     } finally {
       if (originalTz === undefined) delete process.env.TZ;
@@ -108,15 +124,17 @@ describe("readReadyVersionInfo", () => {
       uptimeSeconds: expect.any(Number),
       serverClock: "00:05",
       timeZone: "Europe/Istanbul",
+      environment: "production",
     });
   });
 
-  it("ready tek çağrıda okunur: süre, saat ve saat dilimi aynı gövdeden gelir", async () => {
+  it("ready tek çağrıda okunur: süre, saat, saat dilimi ve ortam aynı gövdeden gelir", async () => {
     migrateDb();
     const jsonSpy = vi.spyOn(Response.prototype, "json");
     const uptimeSpy = vi.spyOn(process, "uptime");
     const info = await readReadyVersionInfo();
     expect(info.timeZone).toBe("Europe/Istanbul");
+    expect(info.environment).toBe("production");
     expect(jsonSpy).toHaveBeenCalledTimes(1);
     expect(uptimeSpy).toHaveBeenCalledTimes(1);
   });
@@ -224,6 +242,72 @@ describe("readReadyVersionInfo", () => {
     const info = await readReadyVersionInfo();
     expect(info.serverClock).toBeUndefined();
     expect(info.timeZone).toBe("Europe/Istanbul");
+  });
+
+  it("ortam ready gövdesinden değiştirilmeden gelir (sayfa NODE_ENV'i kendisi okumaz)", async () => {
+    migrateDb();
+    // Gövdedeki değer NODE_ENV'den farklıdır: okuyucu gövdeyi döner.
+    for (const value of ["development", "Staging-2", "prod uction", "üretim"]) {
+      vi.restoreAllMocks();
+      mockEnvironment(value);
+      const info = await readReadyVersionInfo();
+      expect(info.environment, value).toBe(value);
+      expect(Number.isInteger(info.uptimeSeconds), value).toBe(true);
+      expect(info.timeZone, value).toBe("Europe/Istanbul");
+    }
+  });
+
+  it("environment eksik, metin değil, boş veya baş/son boşluklu ise boş kalır (kırpılmaz, NODE_ENV'e düşülmez); diğer alanlar yine döner", async () => {
+    migrateDb();
+    const invalid: unknown[] = [
+      undefined,
+      null,
+      3,
+      true,
+      {},
+      ["production"],
+      "",
+      " ",
+      " production",
+      "production ",
+      "\tproduction",
+      "production\n",
+      "\u00A0production",
+    ];
+    for (const value of invalid) {
+      vi.restoreAllMocks();
+      errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockEnvironment(value);
+      const info = await readReadyVersionInfo();
+      expect(info.environment, JSON.stringify(value)).toBeUndefined();
+      expect(Number.isInteger(info.uptimeSeconds), JSON.stringify(value)).toBe(true);
+      expect(info.serverClock, JSON.stringify(value)).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+      expect(info.timeZone, JSON.stringify(value)).toBe("Europe/Istanbul");
+      expect(errorSpy, JSON.stringify(value)).not.toHaveBeenCalled();
+    }
+  });
+
+  it("NODE_ENV tanımsızken ready gövdesinde ortam yoktur ve okuyucu varsayılan uydurmaz", async () => {
+    migrateDb();
+    vi.stubEnv("NODE_ENV", undefined);
+    const info = await readReadyVersionInfo();
+    expect(info.environment).toBeUndefined();
+    expect(info.timeZone).toBe("Europe/Istanbul");
+  });
+
+  it("geçersiz serverTime ve timeZone ortamı boşaltmaz", async () => {
+    migrateDb();
+    const realJson = Response.prototype.json;
+    vi.spyOn(Response.prototype, "json").mockImplementation(async function (this: Response) {
+      const body = (await realJson.call(this)) as Record<string, unknown>;
+      return { ...body, serverTime: "garbage", timeZone: "Mars/Phobos", uptimeSeconds: -1 };
+    });
+    expect(await readReadyVersionInfo()).toEqual({
+      uptimeSeconds: undefined,
+      serverClock: undefined,
+      timeZone: undefined,
+      environment: "production",
+    });
   });
 
   it("gövde nesne değilse boş döner", async () => {

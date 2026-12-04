@@ -306,6 +306,8 @@ test.describe("Araç girişi (/giris)", () => {
       // Standalone `server.js` NODE_ENV'i "production" yapar.
       environment: "production",
       nodeVersion,
+      // Test koşucusu sunucuyla aynı makinede çalışır.
+      osPlatform: process.platform,
     });
     expect(readyBody.nodeVersion).toMatch(/^\d+\.\d+\.\d+$/);
     expect(Number.isInteger(readyBody.uptimeSeconds)).toBe(true);

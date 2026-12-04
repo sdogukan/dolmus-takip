@@ -4,7 +4,7 @@
  *
  * 200 gövdesi
  * `{ status: "ok", version, uptimeSeconds, serverTime, timeZone, environment,
- * nodeVersion, osPlatform }`:
+ * nodeVersion, osPlatform, arch }`:
  * `version` derleme anında kök `package.json`'dan alınır
  * (`src/lib/app-version.ts`); `uptimeSeconds` uygulama SÜRECİNİN çalışma
  * süresidir (`Math.floor(process.uptime())`, makinenin değil); `serverTime`
@@ -25,10 +25,14 @@
  * okunan `process.platform`'un değiştirilmemiş değeri ("linux" gibi). Ekip
  * (platform) oturumlarıyla ilgisi yoktur. Ortam değişkeni (ör. `PLATFORM`,
  * `OSTYPE`) veya `os` modülü (`os.platform()`/`os.type()`) okunmaz, sabit
- * yazılmaz. `uptimeSeconds`, `serverTime`, `environment`, `nodeVersion` ve
- * `osPlatform` yalnız başarılı DB okumasından sonra hesaplanır. 503 gövdesi ne
+ * yazılmaz. `arch` çalışan sürecin İŞLEMCİ MİMARİSİDİR: istek anında okunan
+ * `process.arch`'ın değiştirilmemiş değeri ("arm64", "x64" gibi);
+ * `osPlatform`'dan ayrı bir alandır. Ortam değişkeni (ör. `HOSTTYPE`,
+ * `PROCESSOR_ARCHITECTURE`) veya `os.arch()` okunmaz, sabit yazılmaz.
+ * `uptimeSeconds`, `serverTime`, `environment`, `nodeVersion`, `osPlatform`
+ * ve `arch` yalnız başarılı DB okumasından sonra hesaplanır. 503 gövdesi ne
  * sürüm ne çalışma süresi ne sunucu saati ne saat dilimi ne ortam ne Node
- * sürümü ne işletim sistemi platformu taşır.
+ * sürümü ne işletim sistemi platformu ne işlemci mimarisi taşır.
  *
  * `../live/route.ts` DB'ye dokunmaz; bu uç yalnız localhost'a açık (Caddy
  * `/api/v1/health/*` yolunu dışarıya 404 verir) sistem sağlık denetiminin
@@ -72,6 +76,7 @@ export function GET(): Response {
         environment: process.env.NODE_ENV,
         nodeVersion: process.versions.node,
         osPlatform: process.platform,
+        arch: process.arch,
       },
       { status: 200, headers: { "Cache-Control": "private, no-store" } },
     );

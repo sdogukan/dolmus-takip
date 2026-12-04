@@ -385,6 +385,81 @@ describe("messages", () => {
       "Sürüm 0.1.0 · 1 saattir çalışıyor · Sunucu saati 09:07 · Saat dilimi: Europe/Istanbul · Ortam: production · Node: 24.11.0",
     );
   });
+
+  it("mimari varsa satırın en sonuna, platformdan sonra ' · Mimari: {değer}' eklenir; değer değiştirilmez", () => {
+    expect(
+      formatAppVersionLabel("0.1.0", 3600, "09:07", "Europe/Istanbul", "production", "24.11.0", "linux", "arm64"),
+    ).toBe(
+      "Sürüm 0.1.0 · 1 saattir çalışıyor · Sunucu saati 09:07 · Saat dilimi: Europe/Istanbul · Ortam: production · Node: 24.11.0 · Platform: linux · Mimari: arm64",
+    );
+    expect(
+      formatAppVersionLabel("0.1.0", undefined, undefined, undefined, undefined, undefined, undefined, "x64"),
+    ).toBe("Sürüm 0.1.0 · Mimari: x64");
+    expect(formatAppVersionLabel("0.1.0", 3600, undefined, "UTC", undefined, "22.0.10", undefined, "arm64")).toBe(
+      "Sürüm 0.1.0 · 1 saattir çalışıyor · Saat dilimi: UTC · Node: 22.0.10 · Mimari: arm64",
+    );
+    // Doğrulama okuyanındır; burada kırpılmaz, küçültülmez, kaçışlanmaz.
+    expect(
+      formatAppVersionLabel("0.1.0", undefined, undefined, undefined, undefined, undefined, undefined, " ARM64 "),
+    ).toBe("Sürüm 0.1.0 · Mimari:  ARM64 ");
+    expect(
+      formatAppVersionLabel("0.1.0", undefined, undefined, undefined, undefined, undefined, undefined, "<b>x64</b>"),
+    ).toBe("Sürüm 0.1.0 · Mimari: <b>x64</b>");
+    // Geçersiz süre/saat, boş saat dilimi, ortam, Node sürümü ve platform mimari parçasını düşürmez.
+    expect(formatAppVersionLabel("0.1.0", Number.NaN, "24:00", "", "", "", "", "arm64")).toBe(
+      "Sürüm 0.1.0 · Mimari: arm64",
+    );
+    expect(formatAppVersionLabel("0.1.0", -1, "9:07", undefined, "production", "", "linux", "arm64")).toBe(
+      "Sürüm 0.1.0 · Ortam: production · Platform: linux · Mimari: arm64",
+    );
+    // Parça satırda bir kez ve en sonda geçer.
+    const full = formatAppVersionLabel(
+      "0.1.0",
+      3600,
+      "09:07",
+      "Europe/Istanbul",
+      "production",
+      "24.11.0",
+      "linux",
+      "arm64",
+    );
+    expect(full.split("Mimari: ")).toHaveLength(2);
+    expect(full.endsWith(" · Mimari: arm64")).toBe(true);
+  });
+
+  it("mimari yoksa veya boşsa çıktı yedi bağımsız değişkenli çağrıyla birebir aynıdır", () => {
+    const cases: [
+      number | undefined,
+      string | undefined,
+      string | undefined,
+      string | undefined,
+      string | undefined,
+      string | undefined,
+    ][] = [
+      [undefined, undefined, undefined, undefined, undefined, undefined],
+      [3600, "09:07", "Europe/Istanbul", "production", "24.11.0", "linux"],
+      [3600, undefined, undefined, undefined, undefined, undefined],
+      [undefined, "23:59", undefined, undefined, undefined, undefined],
+      [undefined, undefined, "Europe/Istanbul", undefined, undefined, undefined],
+      [undefined, undefined, undefined, "production", undefined, undefined],
+      [undefined, undefined, undefined, undefined, "24.11.0", undefined],
+      [undefined, undefined, undefined, undefined, undefined, "linux"],
+      [Number.NaN, "09:07", "UTC", "", "", ""],
+    ];
+    for (const [uptime, clock, zone, environment, node, platform] of cases) {
+      const withoutArch = formatAppVersionLabel("0.1.0", uptime, clock, zone, environment, node, platform);
+      expect(formatAppVersionLabel("0.1.0", uptime, clock, zone, environment, node, platform, undefined)).toBe(
+        withoutArch,
+      );
+      expect(formatAppVersionLabel("0.1.0", uptime, clock, zone, environment, node, platform, "")).toBe(withoutArch);
+      expect(withoutArch).not.toContain("Mimari");
+    }
+    expect(
+      formatAppVersionLabel("0.1.0", 3600, "09:07", "Europe/Istanbul", "production", "24.11.0", "linux", ""),
+    ).toBe(
+      "Sürüm 0.1.0 · 1 saattir çalışıyor · Sunucu saati 09:07 · Saat dilimi: Europe/Istanbul · Ortam: production · Node: 24.11.0 · Platform: linux",
+    );
+  });
 });
 
 describe("KVKK aydınlatma metni", () => {

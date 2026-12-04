@@ -8,8 +8,8 @@ import { resetAppDbForTests } from "../../src/server/data/app-db";
 import { createDb, openDatabaseConnection } from "../../src/server/data/db";
 
 /**
- * /giris sürüm satırının süre, sunucu saati, saat dilimi, ortam, Node sürümü
- * ve işletim sistemi platformu kaynağı —
+ * /giris sürüm satırının süre, sunucu saati, saat dilimi, ortam, Node sürümü,
+ * işletim sistemi platformu ve işlemci mimarisi kaynağı —
  * gerçek ready handler'ı, gerçek geçici SQLite dosyası. Her başarısızlık
  * ilgili alanı boş bırakır, fırlatmaz. NODE_ENV (Vitest'te "test") her testte
  * `vi.stubEnv` ile "production"a sabitlenir ve geri alınır.
@@ -101,6 +101,17 @@ describe("readReadyVersionInfo", () => {
     });
   }
 
+  /** Gerçek ready handler'ının 200 gövdesinde `arch`'ı değiştirir (diğer alanlar gerçek). */
+  function mockArch(arch: unknown): void {
+    const realJson = Response.prototype.json;
+    vi.spyOn(Response.prototype, "json").mockImplementation(async function (this: Response) {
+      const body = (await realJson.call(this)) as Record<string, unknown>;
+      if (arch === undefined) delete body.arch;
+      else body.arch = arch;
+      return body;
+    });
+  }
+
   it("migrate edilmiş DB'de ready 200 gövdesindeki süreç çalışma süresini ve İstanbul saatini döner", async () => {
     migrateDb();
     const before = Math.floor(process.uptime());
@@ -114,6 +125,7 @@ describe("readReadyVersionInfo", () => {
     expect(info.environment).toBe("production");
     expect(info.nodeVersion).toBe(process.versions.node);
     expect(info.osPlatform).toBe(process.platform);
+    expect(info.arch).toBe(process.arch);
     expect(errorSpy).not.toHaveBeenCalled();
   });
 
@@ -136,6 +148,7 @@ describe("readReadyVersionInfo", () => {
         environment: "production",
         nodeVersion: process.versions.node,
         osPlatform: process.platform,
+        arch: process.arch,
       });
     } finally {
       if (originalTz === undefined) delete process.env.TZ;
@@ -154,10 +167,11 @@ describe("readReadyVersionInfo", () => {
       environment: "production",
       nodeVersion: process.versions.node,
       osPlatform: process.platform,
+      arch: process.arch,
     });
   });
 
-  it("ready tek çağrıda okunur: süre, saat, saat dilimi, ortam, Node sürümü ve platform aynı gövdeden gelir", async () => {
+  it("ready tek çağrıda okunur: süre, saat, saat dilimi, ortam, Node sürümü, platform ve mimari aynı gövdeden gelir", async () => {
     migrateDb();
     const jsonSpy = vi.spyOn(Response.prototype, "json");
     const uptimeSpy = vi.spyOn(process, "uptime");
@@ -166,6 +180,7 @@ describe("readReadyVersionInfo", () => {
     expect(info.environment).toBe("production");
     expect(info.nodeVersion).toBe(process.versions.node);
     expect(info.osPlatform).toBe(process.platform);
+    expect(info.arch).toBe(process.arch);
     expect(jsonSpy).toHaveBeenCalledTimes(1);
     expect(uptimeSpy).toHaveBeenCalledTimes(1);
   });
@@ -340,6 +355,7 @@ describe("readReadyVersionInfo", () => {
       environment: "production",
       nodeVersion: process.versions.node,
       osPlatform: process.platform,
+      arch: process.arch,
     });
   });
 
@@ -406,6 +422,7 @@ describe("readReadyVersionInfo", () => {
       environment: "production",
       nodeVersion: undefined,
       osPlatform: process.platform,
+      arch: process.arch,
     });
     vi.restoreAllMocks();
     const realJson = Response.prototype.json;
@@ -416,6 +433,7 @@ describe("readReadyVersionInfo", () => {
     expect(await readReadyVersionInfo()).toEqual({
       nodeVersion: process.versions.node,
       osPlatform: process.platform,
+      arch: process.arch,
     });
   });
 
@@ -476,6 +494,7 @@ describe("readReadyVersionInfo", () => {
       environment: "production",
       nodeVersion: process.versions.node,
       osPlatform: undefined,
+      arch: process.arch,
     });
     vi.restoreAllMocks();
     const realJson = Response.prototype.json;
@@ -490,7 +509,85 @@ describe("readReadyVersionInfo", () => {
         uptimeSeconds: -1,
       };
     });
-    expect(await readReadyVersionInfo()).toEqual({ osPlatform: process.platform });
+    expect(await readReadyVersionInfo()).toEqual({ osPlatform: process.platform, arch: process.arch });
+  });
+
+  it("mimari ready gövdesinden değiştirilmeden gelir (sayfa process.arch'ı kendisi okumaz)", async () => {
+    migrateDb();
+    // Gövdedeki değer okuyucunun kendi mimarisinden farklıdır: okuyucu gövdeyi döner.
+    for (const value of ["arm64", "x64", "ia32", "ARM64", "<b>x64</b>"].filter((v) => v !== process.arch)) {
+      vi.restoreAllMocks();
+      mockArch(value);
+      const info = await readReadyVersionInfo();
+      expect(info.arch, value).toBe(value);
+      expect(Number.isInteger(info.uptimeSeconds), value).toBe(true);
+      expect(info.osPlatform, value).toBe(process.platform);
+    }
+  });
+
+  it("arch eksik, metin değil, boş veya baş/son boşluklu ise boş kalır (kırpılmaz, process.arch'a düşülmez); diğer alanlar yine döner", async () => {
+    migrateDb();
+    // Okuyucunun kendi sürecinin bir mimarisi vardır; yine de gövdede yoksa kullanılmaz.
+    expect(process.arch).not.toBe("");
+    const invalid: unknown[] = [
+      undefined,
+      null,
+      0,
+      64,
+      true,
+      {},
+      ["arm64"],
+      "",
+      " ",
+      " arm64",
+      "arm64 ",
+      "\tx64",
+      "x64\n",
+      "\u00A0arm64",
+    ];
+    for (const value of invalid) {
+      vi.restoreAllMocks();
+      errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockArch(value);
+      const info = await readReadyVersionInfo();
+      expect(info.arch, JSON.stringify(value)).toBeUndefined();
+      expect(Number.isInteger(info.uptimeSeconds), JSON.stringify(value)).toBe(true);
+      expect(info.serverClock, JSON.stringify(value)).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+      expect(info.timeZone, JSON.stringify(value)).toBe("Europe/Istanbul");
+      expect(info.environment, JSON.stringify(value)).toBe("production");
+      expect(info.nodeVersion, JSON.stringify(value)).toBe(process.versions.node);
+      expect(info.osPlatform, JSON.stringify(value)).toBe(process.platform);
+      expect(errorSpy, JSON.stringify(value)).not.toHaveBeenCalled();
+    }
+  });
+
+  it("geçersiz arch diğer alanları değiştirmez; geçersiz diğer alanlar mimariyi boşaltmaz", async () => {
+    migrateDb();
+    mockArch(" arm64 ");
+    expect(await readReadyVersionInfo()).toEqual({
+      uptimeSeconds: expect.any(Number),
+      serverClock: expect.stringMatching(/^([01]\d|2[0-3]):[0-5]\d$/),
+      timeZone: "Europe/Istanbul",
+      environment: "production",
+      nodeVersion: process.versions.node,
+      osPlatform: process.platform,
+      arch: undefined,
+    });
+    vi.restoreAllMocks();
+    const realJson = Response.prototype.json;
+    vi.spyOn(Response.prototype, "json").mockImplementation(async function (this: Response) {
+      const body = (await realJson.call(this)) as Record<string, unknown>;
+      return {
+        ...body,
+        serverTime: "garbage",
+        timeZone: "Mars/Phobos",
+        environment: "",
+        nodeVersion: "v24.11.0",
+        osPlatform: " linux ",
+        uptimeSeconds: -1,
+      };
+    });
+    expect(await readReadyVersionInfo()).toEqual({ arch: process.arch });
   });
 
   it("gövde nesne değilse boş döner", async () => {

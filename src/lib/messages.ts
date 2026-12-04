@@ -289,19 +289,21 @@ const CLOCK_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/u;
 /**
  * Araç girişinin (`../app/giris/page.tsx`) en altındaki sürüm satırı
  * ("Sürüm 0.1.0 · 3 saattir çalışıyor · Sunucu saati 09:07 · Saat dilimi:
- * Europe/Istanbul · Ortam: production · Node: 24.11.0 · Platform: linux").
- * "Platform" sunucunun İŞLETİM SİSTEMİ platformudur, ekip (platform)
- * kullanıcıları değil. Sürüm, süre, saat, saat dilimi, ortam, Node sürümü ve
- * platform değerleri burada İÇE AKTARILMAZ veya HESAPLANMAZ (sürecin ortam
- * değişkenleri, `process.versions` ve `process.platform` okunmaz): bu dosya
- * istemci bileşenlerince de yüklenir ve `./work-time.ts` bu dosyayı içe
- * aktarır; sunucu bileşeni sürümü `./app-version.ts`'ten, süreyi, İstanbul'a
- * çevrilmiş "HH:MM" saati, saat dilimini, ortamı, Node sürümünü ve platformu
+ * Europe/Istanbul · Ortam: production · Node: 24.11.0 · Platform: linux ·
+ * Mimari: arm64"). "Platform" sunucunun İŞLETİM SİSTEMİ platformudur, ekip
+ * (platform) kullanıcıları değil; "Mimari" sunucu sürecinin İŞLEMCİ
+ * mimarisidir ve her zaman en sondadır. Sürüm, süre, saat, saat dilimi, ortam,
+ * Node sürümü, platform ve mimari değerleri burada İÇE AKTARILMAZ veya
+ * HESAPLANMAZ (sürecin ortam değişkenleri, `process.versions`,
+ * `process.platform` ve `process.arch` okunmaz): bu dosya istemci
+ * bileşenlerince de yüklenir ve `./work-time.ts` bu dosyayı içe aktarır;
+ * sunucu bileşeni sürümü `./app-version.ts`'ten, süreyi, İstanbul'a çevrilmiş
+ * "HH:MM" saati, saat dilimini, ortamı, Node sürümünü, platformu ve mimariyi
  * ready ucunun 200 gövdesinden okuyup geçirir (saat dilimini, ortamı, Node
- * sürümünü ve platformu doğrulamak okuyanın işidir, burada yalnız boş metin
- * elenir). Süre, saat, saat dilimi, ortam, Node sürümü veya platform yoksa ya
- * da geçersizse o parça yazılmaz; hiçbiri yoksa satır yalnız "Sürüm {sürüm}"
- * olur.
+ * sürümünü, platformu ve mimariyi doğrulamak okuyanın işidir, burada yalnız
+ * boş metin elenir). Süre, saat, saat dilimi, ortam, Node sürümü, platform
+ * veya mimari yoksa ya da geçersizse o parça yazılmaz; hiçbiri yoksa satır
+ * yalnız "Sürüm {sürüm}" olur.
  */
 export function formatAppVersionLabel(
   version: string,
@@ -311,6 +313,7 @@ export function formatAppVersionLabel(
   environment?: string,
   nodeVersion?: string,
   osPlatform?: string,
+  arch?: string,
 ): string {
   const uptime = uptimeSeconds === undefined ? undefined : formatUptimeLabel(uptimeSeconds);
   const clock =
@@ -319,7 +322,8 @@ export function formatAppVersionLabel(
   const env = environment === undefined || environment === "" ? undefined : `Ortam: ${environment}`;
   const node = nodeVersion === undefined || nodeVersion === "" ? undefined : `Node: ${nodeVersion}`;
   const platform = osPlatform === undefined || osPlatform === "" ? undefined : `Platform: ${osPlatform}`;
-  return [`Sürüm ${version}`, uptime, clock, zone, env, node, platform]
+  const cpuArch = arch === undefined || arch === "" ? undefined : `Mimari: ${arch}`;
+  return [`Sürüm ${version}`, uptime, clock, zone, env, node, platform, cpuArch]
     .filter((part) => part !== undefined)
     .join(" · ");
 }

@@ -1,12 +1,12 @@
 /**
  * YALNIZ SUNUCU: /giris sürüm satırının çalışma süresi, sunucu saati, saat
- * dilimi, ortamı, Node sürümü ve işletim sistemi platformu, ready ucunun
- * (`../api/v1/health/ready/route.ts`) AYNI süreç içinde çağrılan GET'inin 200
- * gövdesindeki `uptimeSeconds`, `serverTime`, `timeZone`, `environment`,
- * `nodeVersion` ve `osPlatform` alanlarından okunur — tarayıcı bu uca istek
- * atmaz (Caddy onu dışarıya 404 verir) ve süre/saat burada hesaplanmaz. Altı
- * değer de TEK ready çağrısının TEK gövdesinden çıkar (iki çağrı DB okumasını
- * ve 503 logunu ikiler).
+ * dilimi, ortamı, Node sürümü, işletim sistemi platformu ve işlemci mimarisi,
+ * ready ucunun (`../api/v1/health/ready/route.ts`) AYNI süreç içinde çağrılan
+ * GET'inin 200 gövdesindeki `uptimeSeconds`, `serverTime`, `timeZone`,
+ * `environment`, `nodeVersion`, `osPlatform` ve `arch` alanlarından okunur —
+ * tarayıcı bu uca istek atmaz (Caddy onu dışarıya 404 verir) ve süre/saat
+ * burada hesaplanmaz. Yedi değer de TEK ready çağrısının TEK gövdesinden çıkar
+ * (iki çağrı DB okumasını ve 503 logunu ikiler).
  *
  * `serverTime` yalnız `toISOString()` biçiminde geçerli bir UTC anıysa
  * Europe/Istanbul "HH:MM"e çevrilir (K3, `../../lib/work-time.ts`); cihazın
@@ -38,6 +38,12 @@
  * `process.platform`'a ya da bir sabite düşmez — platformu sayfa değil ready
  * ucu söyler.
  *
+ * `arch` sunucu sürecinin İŞLEMCİ MİMARİSİDİR ("arm64", "x64" gibi);
+ * `osPlatform`'dan ayrı bir alandır ve onunla aynı kuralla okunur: yalnız boş
+ * olmayan ve baş/sonunda boşluk taşımayan metinse alınır; kırpılmaz,
+ * küçültülmez, eşlenmez. Değer yoksa sayfa `process.arch`'a ya da bir sabite
+ * düşmez — mimariyi sayfa değil ready ucu söyler.
+ *
  * Her istekte yeniden okunur (önbellek yok). Her başarısızlık (503, fırlatma,
  * bozuk gövde, geçersiz değer) ilgili alanı boş bırakır ve sayfa yalnız
  * sürümü (ve varsa geçerli diğer değeri) gösterir; giriş formu hiçbir
@@ -62,6 +68,8 @@ export interface ReadyVersionInfo {
   nodeVersion?: string;
   /** Ready gövdesindeki işletim sistemi platformu, değiştirilmeden (ör. "linux"). */
   osPlatform?: string;
+  /** Ready gövdesindeki işlemci mimarisi, değiştirilmeden (ör. "arm64"). */
+  arch?: string;
 }
 
 function readUptimeSeconds(body: object): number | undefined {
@@ -124,6 +132,14 @@ function readOsPlatform(body: object): string | undefined {
   return osPlatform.trim() === osPlatform ? osPlatform : undefined;
 }
 
+function readArch(body: object): string | undefined {
+  if (!("arch" in body)) return undefined;
+  const { arch } = body;
+  if (typeof arch !== "string" || arch === "") return undefined;
+  // Kırpılmaz: baş/son boşluklu değer reddedilir.
+  return arch.trim() === arch ? arch : undefined;
+}
+
 export async function readReadyVersionInfo(): Promise<ReadyVersionInfo> {
   try {
     const response = readyGet();
@@ -137,6 +153,7 @@ export async function readReadyVersionInfo(): Promise<ReadyVersionInfo> {
       environment: readEnvironment(body),
       nodeVersion: readNodeVersion(body),
       osPlatform: readOsPlatform(body),
+      arch: readArch(body),
     };
   } catch {
     return {};

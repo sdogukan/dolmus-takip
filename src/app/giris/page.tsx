@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 };
 
 export default async function GirisPage() {
-  const { uptimeSeconds, serverClock, timeZone, environment, nodeVersion, osPlatform } =
+  const { uptimeSeconds, serverClock, timeZone, environment, nodeVersion, osPlatform, arch } =
     await readReadyVersionInfo();
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[30rem] flex-col justify-center gap-4 px-4 sm:px-6 py-10">
@@ -63,6 +63,7 @@ export default async function GirisPage() {
           environment,
           nodeVersion,
           osPlatform,
+          arch,
         )}
       </p>
     </main>

@@ -76,10 +76,35 @@ function trackProcessPlatform(value?: string): {
 }
 
 /**
+ * `process.arch`'ı geçici olarak her okumayı `reads` çağrısı olarak (sıra
+ * için) kaydeden bir getter ile değiştirir. `value` verilirse o değeri,
+ * verilmezse özgün değeri döner. `restore` özgün tanımı geri koyar.
+ */
+function trackProcessArch(value?: string): {
+  reads: ReturnType<typeof vi.fn>;
+  restore: () => void;
+} {
+  const original = Object.getOwnPropertyDescriptor(process, "arch")!;
+  const reads = vi.fn();
+  Object.defineProperty(process, "arch", {
+    configurable: true,
+    enumerable: original.enumerable,
+    get() {
+      reads();
+      return value ?? original.value;
+    },
+  });
+  return {
+    reads,
+    restore: () => Object.defineProperty(process, "arch", original),
+  };
+}
+
+/**
  * GET /api/v1/health/ready — gerçek geçici SQLite dosyası.
  * 503 gövdesi yol/SQL/migration ayrıntısı, sürüm, çalışma süresi, sunucu
- * saati, saat dilimi, ortam, Node sürümü ve işletim sistemi platformu
- * taşımaz; live DB'ye dokunmaz. NODE_ENV
+ * saati, saat dilimi, ortam, Node sürümü, işletim sistemi platformu ve
+ * işlemci mimarisi taşımaz; live DB'ye dokunmaz. NODE_ENV
  * (Vitest'te "test") her testte `vi.stubEnv` ile sabitlenir ve geri alınır.
  */
 describe("GET /api/v1/health/ready", () => {
@@ -131,6 +156,7 @@ describe("GET /api/v1/health/ready", () => {
     expect(body).not.toHaveProperty("environment");
     expect(body).not.toHaveProperty("nodeVersion");
     expect(body).not.toHaveProperty("osPlatform");
+    expect(body).not.toHaveProperty("arch");
     expect(text).not.toContain(process.versions.node);
     expect(text).not.toContain("Europe/Istanbul");
     expect(text).not.toContain(dir);
@@ -146,7 +172,7 @@ describe("GET /api/v1/health/ready", () => {
     expect(logged).not.toContain(process.versions.node);
   }
 
-  it("migrate edilmiş DB'de 200 {status:'ok', version, uptimeSeconds, serverTime, timeZone, environment, nodeVersion, osPlatform} döner (sürüm package.json'dan, süre süreçten, saat UTC, saat dilimi Europe/Istanbul, ortam NODE_ENV'den, Node sürümü process.versions.node'dan, işletim sistemi platformu process.platform'dan)", async () => {
+  it("migrate edilmiş DB'de 200 {status:'ok', version, uptimeSeconds, serverTime, timeZone, environment, nodeVersion, osPlatform, arch} döner (sürüm package.json'dan, süre süreçten, saat UTC, saat dilimi Europe/Istanbul, ortam NODE_ENV'den, Node sürümü process.versions.node'dan, işletim sistemi platformu process.platform'dan, işlemci mimarisi process.arch'tan)", async () => {
     migrateDb();
     vi.stubEnv("NODE_ENV", "production");
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -167,6 +193,7 @@ describe("GET /api/v1/health/ready", () => {
         environment: "production",
         nodeVersion: process.versions.node,
         osPlatform: process.platform,
+        arch: process.arch,
       });
       expect(uptimeSpy).toHaveBeenCalled();
     } finally {
@@ -234,7 +261,7 @@ describe("GET /api/v1/health/ready", () => {
     const body = await response.json();
     expect(body).not.toHaveProperty("environment");
     expect(Object.keys(body).sort()).toEqual(
-      ["nodeVersion", "osPlatform", "serverTime", "status", "timeZone", "uptimeSeconds", "version"],
+      ["arch", "nodeVersion", "osPlatform", "serverTime", "status", "timeZone", "uptimeSeconds", "version"],
     );
   });
 
@@ -247,6 +274,7 @@ describe("GET /api/v1/health/ready", () => {
     const text = await readyRoute().text();
     expect(Object.keys(JSON.parse(text)).sort()).toEqual(
       [
+        "arch",
         "environment",
         "nodeVersion",
         "osPlatform",
@@ -465,6 +493,172 @@ describe("GET /api/v1/health/ready", () => {
     expect(await response.clone().text()).not.toContain("os-platform-canary");
     await expectUnavailable(response);
   });
+
+  it("arch istek anında process.arch'tan okunur ve değiştirilmeden döner (kırpılmaz, küçültülmez, eşlenmez)", async () => {
+    migrateDb();
+    for (const value of ["arm64", "x64", "ia32", " ARM64 "]) {
+      const tracked = trackProcessArch(value);
+      let response: Response;
+      try {
+        response = readyRoute();
+      } finally {
+        tracked.restore();
+      }
+      expect(response.status, value).toBe(200);
+      const body = await response.json();
+      expect(body.arch, value).toBe(value);
+      expect(tracked.reads, value).toHaveBeenCalledTimes(1);
+      // Platform ve mimari ayrı alanlardır; osPlatform değişmez.
+      expect(body.osPlatform, value).toBe(process.platform);
+    }
+  });
+
+  it("200 gövdesindeki arch alanı osPlatform'dan sonra, son anahtar olarak gelir", async () => {
+    migrateDb();
+    vi.stubEnv("NODE_ENV", "production");
+    const body = await readyRoute().json();
+    expect(Object.keys(body)).toEqual([
+      "status",
+      "version",
+      "uptimeSeconds",
+      "serverTime",
+      "timeZone",
+      "environment",
+      "nodeVersion",
+      "osPlatform",
+      "arch",
+    ]);
+    expect(typeof body.arch).toBe("string");
+    expect(body.arch).toBe(process.arch);
+  });
+
+  it("arch HOSTTYPE/PROCESSOR_ARCHITECTURE ortam değişkenlerinden veya os.arch()'tan okunmaz", async () => {
+    migrateDb();
+    vi.stubEnv("HOSTTYPE", "hosttype-env-canary");
+    vi.stubEnv("PROCESSOR_ARCHITECTURE", "processor-env-canary");
+    const osArchSpy = vi.spyOn(os, "arch").mockReturnValue("os-arch-canary");
+    const tracked = trackProcessArch("arch-canary");
+    let text: string;
+    try {
+      const response = readyRoute();
+      expect(response.status).toBe(200);
+      text = await response.text();
+      expect(osArchSpy).not.toHaveBeenCalled();
+    } finally {
+      tracked.restore();
+      osArchSpy.mockRestore();
+    }
+    expect(JSON.parse(text).arch).toBe("arch-canary");
+    expect(tracked.reads).toHaveBeenCalledTimes(1);
+    expect(text).not.toContain("env-canary");
+    expect(text).not.toContain("os-arch-canary");
+  });
+
+  it("arch ancak sınırlı DB okuması başarıyla döndükten sonra okunur", async () => {
+    migrateDb();
+    const client = getAppDb().$client;
+    const realPrepare = client.prepare.bind(client);
+    let getSpy: ReturnType<typeof vi.spyOn> | undefined;
+    const prepareSpy = vi.spyOn(client, "prepare").mockImplementation(((source: string) => {
+      const statement = realPrepare(source);
+      getSpy = vi.spyOn(statement, "get");
+      return statement;
+    }) as typeof client.prepare);
+    const tracked = trackProcessArch();
+    try {
+      expect(readyRoute().status).toBe(200);
+    } finally {
+      tracked.restore();
+      prepareSpy.mockRestore();
+    }
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    expect(tracked.reads).toHaveBeenCalledTimes(1);
+    expect(tracked.reads.mock.invocationCallOrder[0]).toBeGreaterThan(
+      getSpy!.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  /**
+   * Her 503 yolunda `process.arch` okunmaz, gövde ve log satırı mimariyi
+   * taşımaz; gövde baytı baytına `{ error, request_id }`, log satırı da
+   * `[health/ready] veritabanı hazır değil (request_id=…): <ad> (<kod>)`
+   * biçiminde kalır.
+   */
+  const unavailablePaths: Array<{
+    name: string;
+    setup: () => (() => void) | void;
+    failure: RegExp;
+  }> = [
+    {
+      name: "DB dosyası yokken",
+      setup: () => {},
+      failure: /^MissingDatabaseFileError$/,
+    },
+    {
+      name: "ilklendirilmemiş (boş) DB'de",
+      setup: () => {
+        openDatabaseConnection(dbPath, { createIfMissing: true }).close();
+      },
+      failure: /^UninitializedDatabaseError$/,
+    },
+    {
+      name: "bekleyen migration varken",
+      setup: () => {
+        migrateDb();
+        const sqlite = openDatabaseConnection(dbPath);
+        sqlite.exec(
+          "DELETE FROM __drizzle_migrations WHERE created_at = (SELECT MAX(created_at) FROM __drizzle_migrations)",
+        );
+        sqlite.close();
+      },
+      failure: /^PendingMigrationsError$/,
+    },
+    {
+      name: "sınırlı DB okuması fırlatırsa",
+      setup: () => {
+        migrateDb();
+        const client = getAppDb().$client;
+        const prepareSpy = vi.spyOn(client, "prepare").mockImplementation(() => {
+          throw Object.assign(new Error("SQLITE_IOERR: disk I/O error"), { code: "SQLITE_IOERR" });
+        });
+        return () => prepareSpy.mockRestore();
+      },
+      failure: /^Error \(SQLITE_IOERR\)$/,
+    },
+  ];
+
+  for (const { name, setup, failure } of unavailablePaths) {
+    it(`${name} process.arch okunmaz; 503 gövdesi ve log satırı arch taşımaz ve önceki biçimde kalır`, async () => {
+      const cleanup = setup();
+      const tracked = trackProcessArch("arch-canary");
+      let response: Response;
+      try {
+        response = readyRoute();
+      } finally {
+        tracked.restore();
+        cleanup?.();
+      }
+      expect(tracked.reads).not.toHaveBeenCalled();
+      const text = await response.clone().text();
+      const body = JSON.parse(text);
+      expect(text).toBe(
+        JSON.stringify({
+          error: {
+            code: "SERVICE_UNAVAILABLE",
+            message: "Sunucu şu anda hazır değil. Az sonra tekrar deneyin.",
+          },
+          request_id: body.request_id,
+        }),
+      );
+      expect(text).not.toContain("arch-canary");
+      const prefix = `[health/ready] veritabanı hazır değil (request_id=${body.request_id}): `;
+      const logged = String(errorSpy.mock.calls[0]?.[0]);
+      expect(logged.startsWith(prefix)).toBe(true);
+      expect(logged.slice(prefix.length)).toMatch(failure);
+      expect(logged).not.toContain("arch-canary");
+      await expectUnavailable(response);
+    });
+  }
 
   it("DB hazır değilken 503 gövdesi NODE_ENV değerini taşımaz", async () => {
     vi.stubEnv("NODE_ENV", "ready-env-canary");

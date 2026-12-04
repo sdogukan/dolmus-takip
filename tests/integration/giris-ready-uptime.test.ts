@@ -8,8 +8,8 @@ import { resetAppDbForTests } from "../../src/server/data/app-db";
 import { createDb, openDatabaseConnection } from "../../src/server/data/db";
 
 /**
- * /giris sürüm satırının süre, sunucu saati, saat dilimi, ortam ve Node sürümü
- * kaynağı —
+ * /giris sürüm satırının süre, sunucu saati, saat dilimi, ortam, Node sürümü
+ * ve işletim sistemi platformu kaynağı —
  * gerçek ready handler'ı, gerçek geçici SQLite dosyası. Her başarısızlık
  * ilgili alanı boş bırakır, fırlatmaz. NODE_ENV (Vitest'te "test") her testte
  * `vi.stubEnv` ile "production"a sabitlenir ve geri alınır.
@@ -90,6 +90,17 @@ describe("readReadyVersionInfo", () => {
     });
   }
 
+  /** Gerçek ready handler'ının 200 gövdesinde `osPlatform`'u değiştirir (diğer alanlar gerçek). */
+  function mockOsPlatform(osPlatform: unknown): void {
+    const realJson = Response.prototype.json;
+    vi.spyOn(Response.prototype, "json").mockImplementation(async function (this: Response) {
+      const body = (await realJson.call(this)) as Record<string, unknown>;
+      if (osPlatform === undefined) delete body.osPlatform;
+      else body.osPlatform = osPlatform;
+      return body;
+    });
+  }
+
   it("migrate edilmiş DB'de ready 200 gövdesindeki süreç çalışma süresini ve İstanbul saatini döner", async () => {
     migrateDb();
     const before = Math.floor(process.uptime());
@@ -102,6 +113,7 @@ describe("readReadyVersionInfo", () => {
     expect(info.timeZone).toBe("Europe/Istanbul");
     expect(info.environment).toBe("production");
     expect(info.nodeVersion).toBe(process.versions.node);
+    expect(info.osPlatform).toBe(process.platform);
     expect(errorSpy).not.toHaveBeenCalled();
   });
 
@@ -123,6 +135,7 @@ describe("readReadyVersionInfo", () => {
         timeZone: "Europe/Istanbul",
         environment: "production",
         nodeVersion: process.versions.node,
+        osPlatform: process.platform,
       });
     } finally {
       if (originalTz === undefined) delete process.env.TZ;
@@ -140,10 +153,11 @@ describe("readReadyVersionInfo", () => {
       timeZone: "Europe/Istanbul",
       environment: "production",
       nodeVersion: process.versions.node,
+      osPlatform: process.platform,
     });
   });
 
-  it("ready tek çağrıda okunur: süre, saat, saat dilimi, ortam ve Node sürümü aynı gövdeden gelir", async () => {
+  it("ready tek çağrıda okunur: süre, saat, saat dilimi, ortam, Node sürümü ve platform aynı gövdeden gelir", async () => {
     migrateDb();
     const jsonSpy = vi.spyOn(Response.prototype, "json");
     const uptimeSpy = vi.spyOn(process, "uptime");
@@ -151,6 +165,7 @@ describe("readReadyVersionInfo", () => {
     expect(info.timeZone).toBe("Europe/Istanbul");
     expect(info.environment).toBe("production");
     expect(info.nodeVersion).toBe(process.versions.node);
+    expect(info.osPlatform).toBe(process.platform);
     expect(jsonSpy).toHaveBeenCalledTimes(1);
     expect(uptimeSpy).toHaveBeenCalledTimes(1);
   });
@@ -324,6 +339,7 @@ describe("readReadyVersionInfo", () => {
       timeZone: undefined,
       environment: "production",
       nodeVersion: process.versions.node,
+      osPlatform: process.platform,
     });
   });
 
@@ -389,6 +405,7 @@ describe("readReadyVersionInfo", () => {
       timeZone: "Europe/Istanbul",
       environment: "production",
       nodeVersion: undefined,
+      osPlatform: process.platform,
     });
     vi.restoreAllMocks();
     const realJson = Response.prototype.json;
@@ -396,7 +413,84 @@ describe("readReadyVersionInfo", () => {
       const body = (await realJson.call(this)) as Record<string, unknown>;
       return { ...body, serverTime: "garbage", timeZone: "Mars/Phobos", environment: "", uptimeSeconds: -1 };
     });
-    expect(await readReadyVersionInfo()).toEqual({ nodeVersion: process.versions.node });
+    expect(await readReadyVersionInfo()).toEqual({
+      nodeVersion: process.versions.node,
+      osPlatform: process.platform,
+    });
+  });
+
+  it("platform ready gövdesinden değiştirilmeden gelir (sayfa process.platform'u kendisi okumaz)", async () => {
+    migrateDb();
+    // Gövdedeki değer okuyucunun kendi platformundan farklıdır: okuyucu gövdeyi döner.
+    for (const value of ["darwin", "win32", "Linux", "aix", "<b>linux</b>"]) {
+      vi.restoreAllMocks();
+      mockOsPlatform(value);
+      const info = await readReadyVersionInfo();
+      expect(info.osPlatform, value).toBe(value);
+      expect(Number.isInteger(info.uptimeSeconds), value).toBe(true);
+      expect(info.nodeVersion, value).toBe(process.versions.node);
+    }
+  });
+
+  it("osPlatform eksik, metin değil, boş veya baş/son boşluklu ise boş kalır (kırpılmaz, process.platform'a düşülmez); diğer alanlar yine döner", async () => {
+    migrateDb();
+    // Okuyucunun kendi sürecinin bir platformu vardır; yine de gövdede yoksa kullanılmaz.
+    expect(process.platform).not.toBe("");
+    const invalid: unknown[] = [
+      undefined,
+      null,
+      0,
+      true,
+      {},
+      ["linux"],
+      "",
+      " ",
+      " linux",
+      "linux ",
+      "\tlinux",
+      "linux\n",
+      "\u00A0linux",
+    ];
+    for (const value of invalid) {
+      vi.restoreAllMocks();
+      errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockOsPlatform(value);
+      const info = await readReadyVersionInfo();
+      expect(info.osPlatform, JSON.stringify(value)).toBeUndefined();
+      expect(Number.isInteger(info.uptimeSeconds), JSON.stringify(value)).toBe(true);
+      expect(info.serverClock, JSON.stringify(value)).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+      expect(info.timeZone, JSON.stringify(value)).toBe("Europe/Istanbul");
+      expect(info.environment, JSON.stringify(value)).toBe("production");
+      expect(info.nodeVersion, JSON.stringify(value)).toBe(process.versions.node);
+      expect(errorSpy, JSON.stringify(value)).not.toHaveBeenCalled();
+    }
+  });
+
+  it("geçersiz osPlatform diğer alanları değiştirmez; geçersiz diğer alanlar platformu boşaltmaz", async () => {
+    migrateDb();
+    mockOsPlatform(" linux ");
+    expect(await readReadyVersionInfo()).toEqual({
+      uptimeSeconds: expect.any(Number),
+      serverClock: expect.stringMatching(/^([01]\d|2[0-3]):[0-5]\d$/),
+      timeZone: "Europe/Istanbul",
+      environment: "production",
+      nodeVersion: process.versions.node,
+      osPlatform: undefined,
+    });
+    vi.restoreAllMocks();
+    const realJson = Response.prototype.json;
+    vi.spyOn(Response.prototype, "json").mockImplementation(async function (this: Response) {
+      const body = (await realJson.call(this)) as Record<string, unknown>;
+      return {
+        ...body,
+        serverTime: "garbage",
+        timeZone: "Mars/Phobos",
+        environment: "",
+        nodeVersion: "v24.11.0",
+        uptimeSeconds: -1,
+      };
+    });
+    expect(await readReadyVersionInfo()).toEqual({ osPlatform: process.platform });
   });
 
   it("gövde nesne değilse boş döner", async () => {

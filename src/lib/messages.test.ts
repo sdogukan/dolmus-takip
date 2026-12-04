@@ -334,6 +334,57 @@ describe("messages", () => {
       "Sürüm 0.1.0 · 1 saattir çalışıyor · Sunucu saati 09:07 · Saat dilimi: Europe/Istanbul · Ortam: production",
     );
   });
+
+  it("platform varsa satırın en sonuna, Node sürümünden sonra ' · Platform: {değer}' eklenir; değer değiştirilmez", () => {
+    expect(
+      formatAppVersionLabel("0.1.0", 3600, "09:07", "Europe/Istanbul", "production", "24.11.0", "linux"),
+    ).toBe(
+      "Sürüm 0.1.0 · 1 saattir çalışıyor · Sunucu saati 09:07 · Saat dilimi: Europe/Istanbul · Ortam: production · Node: 24.11.0 · Platform: linux",
+    );
+    expect(formatAppVersionLabel("0.1.0", undefined, undefined, undefined, undefined, undefined, "darwin")).toBe(
+      "Sürüm 0.1.0 · Platform: darwin",
+    );
+    expect(formatAppVersionLabel("0.1.0", 3600, undefined, "UTC", undefined, "22.0.10", "win32")).toBe(
+      "Sürüm 0.1.0 · 1 saattir çalışıyor · Saat dilimi: UTC · Node: 22.0.10 · Platform: win32",
+    );
+    // Doğrulama okuyanındır; burada kırpılmaz, küçültülmez, kaçışlanmaz.
+    expect(formatAppVersionLabel("0.1.0", undefined, undefined, undefined, undefined, undefined, " Linux ")).toBe(
+      "Sürüm 0.1.0 · Platform:  Linux ",
+    );
+    expect(formatAppVersionLabel("0.1.0", undefined, undefined, undefined, undefined, undefined, "<b>linux</b>")).toBe(
+      "Sürüm 0.1.0 · Platform: <b>linux</b>",
+    );
+    // Geçersiz süre/saat, boş saat dilimi, ortam ve Node sürümü platform parçasını düşürmez.
+    expect(formatAppVersionLabel("0.1.0", Number.NaN, "24:00", "", "", "", "linux")).toBe(
+      "Sürüm 0.1.0 · Platform: linux",
+    );
+    // Parça satırda bir kez geçer.
+    const full = formatAppVersionLabel("0.1.0", 3600, "09:07", "Europe/Istanbul", "production", "24.11.0", "linux");
+    expect(full.split("Platform: ")).toHaveLength(2);
+  });
+
+  it("platform yoksa veya boşsa çıktı altı bağımsız değişkenli çağrıyla birebir aynıdır", () => {
+    const cases: [number | undefined, string | undefined, string | undefined, string | undefined, string | undefined][] =
+      [
+        [undefined, undefined, undefined, undefined, undefined],
+        [3600, "09:07", "Europe/Istanbul", "production", "24.11.0"],
+        [3600, undefined, undefined, undefined, undefined],
+        [undefined, "23:59", undefined, undefined, undefined],
+        [undefined, undefined, "Europe/Istanbul", undefined, undefined],
+        [undefined, undefined, undefined, "production", undefined],
+        [undefined, undefined, undefined, undefined, "24.11.0"],
+        [Number.NaN, "09:07", "UTC", "", ""],
+      ];
+    for (const [uptime, clock, zone, environment, node] of cases) {
+      const withoutPlatform = formatAppVersionLabel("0.1.0", uptime, clock, zone, environment, node);
+      expect(formatAppVersionLabel("0.1.0", uptime, clock, zone, environment, node, undefined)).toBe(withoutPlatform);
+      expect(formatAppVersionLabel("0.1.0", uptime, clock, zone, environment, node, "")).toBe(withoutPlatform);
+      expect(withoutPlatform).not.toContain("Platform");
+    }
+    expect(formatAppVersionLabel("0.1.0", 3600, "09:07", "Europe/Istanbul", "production", "24.11.0", "")).toBe(
+      "Sürüm 0.1.0 · 1 saattir çalışıyor · Sunucu saati 09:07 · Saat dilimi: Europe/Istanbul · Ortam: production · Node: 24.11.0",
+    );
+  });
 });
 
 describe("KVKK aydınlatma metni", () => {

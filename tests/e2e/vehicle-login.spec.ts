@@ -236,7 +236,7 @@ test.describe("Araç girişi (/giris)", () => {
       .toBeLessThanOrEqual(320);
   });
 
-  test("aydınlatma bağlantısının altında 'Sürüm <package.json sürümü> · <çalışma süresi> · Sunucu saati HH:MM · Saat dilimi: Europe/Istanbul · Ortam: production · Node: <sunucunun Node sürümü>' görünür; ready ucu aynı sürümü, süreyi, sunucu saatini, saat dilimini, ortamı ve Node sürümünü döner", async ({
+  test("aydınlatma bağlantısının altında 'Sürüm <package.json sürümü> · <çalışma süresi> · Sunucu saati HH:MM · Saat dilimi: Europe/Istanbul · Ortam: production · Node: <sunucunun Node sürümü> · Platform: <sunucunun işletim sistemi platformu>' görünür; ready ucu aynı sürümü, süreyi, sunucu saatini, saat dilimini, ortamı, Node sürümünü ve platformu döner", async ({
     page,
   }) => {
     expect(typeof PACKAGE_VERSION).toBe("string");
@@ -245,8 +245,10 @@ test.describe("Araç girişi (/giris)", () => {
     // aynı PATH'teki `node` ile başlatır: sunucunun Node sürümü budur.
     const nodeVersion = process.versions.node;
     const escapedNodeVersion = nodeVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // Aynı makine: sunucunun işletim sistemi platformu koşucununkiyle aynıdır.
+    const osPlatform = process.platform;
     const expectedLabel = new RegExp(
-      `^Sürüm ${escapedVersion} \\u00B7 (1 dakikadan kısa süredir|\\d+ dakikadır|\\d+ saattir|\\d+ gündür) çalışıyor \\u00B7 Sunucu saati (([01]\\d|2[0-3]):[0-5]\\d) \\u00B7 Saat dilimi: Europe/Istanbul \\u00B7 Ortam: production \\u00B7 Node: ${escapedNodeVersion}$`,
+      `^Sürüm ${escapedVersion} \\u00B7 (1 dakikadan kısa süredir|\\d+ dakikadır|\\d+ saattir|\\d+ gündür) çalışıyor \\u00B7 Sunucu saati (([01]\\d|2[0-3]):[0-5]\\d) \\u00B7 Saat dilimi: Europe/Istanbul \\u00B7 Ortam: production \\u00B7 Node: ${escapedNodeVersion} \\u00B7 Platform: ${osPlatform}$`,
     );
     // Test koşucusu ve sunucu aynı makinededir: gösterilen saat, sayfa
     // isteğinin öncesi ile sonrası arasındaki bir İstanbul dakikası olmalıdır.
@@ -306,8 +308,7 @@ test.describe("Araç girişi (/giris)", () => {
       // Standalone `server.js` NODE_ENV'i "production" yapar.
       environment: "production",
       nodeVersion,
-      // Test koşucusu sunucuyla aynı makinede çalışır.
-      osPlatform: process.platform,
+      osPlatform,
     });
     expect(readyBody.nodeVersion).toMatch(/^\d+\.\d+\.\d+$/);
     expect(Number.isInteger(readyBody.uptimeSeconds)).toBe(true);

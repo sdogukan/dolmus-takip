@@ -1,12 +1,12 @@
 /**
  * YALNIZ SUNUCU: /giris sürüm satırının çalışma süresi, sunucu saati, saat
- * dilimi, ortamı ve Node sürümü, ready ucunun
+ * dilimi, ortamı, Node sürümü ve işletim sistemi platformu, ready ucunun
  * (`../api/v1/health/ready/route.ts`) AYNI süreç içinde çağrılan GET'inin 200
- * gövdesindeki `uptimeSeconds`, `serverTime`, `timeZone`, `environment` ve
- * `nodeVersion` alanlarından okunur — tarayıcı bu uca istek atmaz (Caddy onu
- * dışarıya 404 verir) ve süre/saat burada hesaplanmaz. Beş değer de TEK ready
- * çağrısının TEK gövdesinden çıkar (iki çağrı DB okumasını ve 503 logunu
- * ikiler).
+ * gövdesindeki `uptimeSeconds`, `serverTime`, `timeZone`, `environment`,
+ * `nodeVersion` ve `osPlatform` alanlarından okunur — tarayıcı bu uca istek
+ * atmaz (Caddy onu dışarıya 404 verir) ve süre/saat burada hesaplanmaz. Altı
+ * değer de TEK ready çağrısının TEK gövdesinden çıkar (iki çağrı DB okumasını
+ * ve 503 logunu ikiler).
  *
  * `serverTime` yalnız `toISOString()` biçiminde geçerli bir UTC anıysa
  * Europe/Istanbul "HH:MM"e çevrilir (K3, `../../lib/work-time.ts`); cihazın
@@ -31,6 +31,13 @@
  * yoksa sayfa `process.versions.node`'a, `process.version`'a ya da bir
  * sabite düşmez — Node sürümünü sayfa değil ready ucu söyler.
  *
+ * `osPlatform` sunucu sürecinin İŞLETİM SİSTEMİ platformudur ("linux" gibi);
+ * ekip (platform) kullanıcıları ve oturumlarıyla ilgisi yoktur. O da olduğu
+ * gibi gösterilir: yalnız boş olmayan ve baş/sonunda boşluk taşımayan metinse
+ * alınır; kırpılmaz, küçültülmez, eşlenmez. Değer yoksa sayfa
+ * `process.platform`'a ya da bir sabite düşmez — platformu sayfa değil ready
+ * ucu söyler.
+ *
  * Her istekte yeniden okunur (önbellek yok). Her başarısızlık (503, fırlatma,
  * bozuk gövde, geçersiz değer) ilgili alanı boş bırakır ve sayfa yalnız
  * sürümü (ve varsa geçerli diğer değeri) gösterir; giriş formu hiçbir
@@ -53,6 +60,8 @@ export interface ReadyVersionInfo {
   environment?: string;
   /** Ready gövdesindeki Node sürümü, değiştirilmeden (ör. "24.11.0"). */
   nodeVersion?: string;
+  /** Ready gövdesindeki işletim sistemi platformu, değiştirilmeden (ör. "linux"). */
+  osPlatform?: string;
 }
 
 function readUptimeSeconds(body: object): number | undefined {
@@ -107,6 +116,14 @@ function readNodeVersion(body: object): string | undefined {
   return NODE_VERSION_PATTERN.test(nodeVersion) ? nodeVersion : undefined;
 }
 
+function readOsPlatform(body: object): string | undefined {
+  if (!("osPlatform" in body)) return undefined;
+  const { osPlatform } = body;
+  if (typeof osPlatform !== "string" || osPlatform === "") return undefined;
+  // Kırpılmaz: baş/son boşluklu değer reddedilir.
+  return osPlatform.trim() === osPlatform ? osPlatform : undefined;
+}
+
 export async function readReadyVersionInfo(): Promise<ReadyVersionInfo> {
   try {
     const response = readyGet();
@@ -119,6 +136,7 @@ export async function readReadyVersionInfo(): Promise<ReadyVersionInfo> {
       timeZone: readTimeZone(body),
       environment: readEnvironment(body),
       nodeVersion: readNodeVersion(body),
+      osPlatform: readOsPlatform(body),
     };
   } catch {
     return {};

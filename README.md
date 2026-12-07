@@ -33,6 +33,8 @@ sessizce bir varsayılana düşmez.
 
 ## Komutlar
 
+> Aşağıdaki komutların hepsi repo kökünde çalıştırılır.
+
 | Komut | Ne yapar |
 |---|---|
 | `npm run dev` | Next.js geliştirme sunucusu. |

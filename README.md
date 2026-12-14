@@ -55,6 +55,8 @@ sessizce bir varsayılana düşmez.
 | `npm run release:verify -- <tar.gz yolu>` | Üretilen arşivi temiz bir ortamda (geçici dizin/DB/port) açar, `db:init` ile şema kurar, standalone sunucuyu başlatıp `/api/v1/health/live`'dan 200 alır. |
 | `npm run ci:local` | GitHub Actions `verify` job'ının adımlarını AYNI sırada yerelde çalıştırır (`scripts/ci-steps.json` — tek kaynak): quality-gate (typecheck → lint → unit → integration → release-ops) → release (meta-test) → e2e → release:build → release:verify. İlk hatada durur, her adımın çıkış kodunu raporlar. (Ayrı bir "build" adımı yoktur — `e2e` kendi `next build`'ini zaten çalıştırır.) |
 
+Testler repo kökünde `npm run quality-gate` ile çalıştırılır.
+
 ## Veritabanı: konum ve kalıcılık
 
 - Bağlantı yolu `DOLMUS_DB_PATH` ortam değişkeninden okunur (`.env.example`

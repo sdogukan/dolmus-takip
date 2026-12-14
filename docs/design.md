@@ -10,109 +10,46 @@ _A field marked **Repos:** applies only to those repositories; a field without t
 
 | # | Page | URL |
 | --- | --- | --- |
-| 1 | Root redirect (no session → vehicle login; session → role home) | / |
-| 2 | Araç girişi (vehicle login) | /giris |
-| 3 | Ekip girişi (staff login) | /yonetim/giris |
-| 4 | Aydınlatma metni (KVKK information notice; implemented: reads no session and never redirects; title, intro and seven numbered sections from PRIVACY_NOTICE in src/lib/messages.ts; a 'Kişisel verilerin korunması: aydınlatma metni' link at the bottom of both login pages, at least 48 px high) | /aydinlatma-metni |
+| 1 | Ana adres — yönlendirme (no UI: no session → /giris; owner → /sahip; driver → /sofor; staff → /yonetim) | / |
+| 2 | Araç girişi (vehicle login: plate + password, help text, privacy-notice link, version line) | /giris |
+| 3 | Ekip girişi (staff login: username + password; '?oturum=bitti' adds the session-ended notice above the form) | /yonetim/giris |
+| 4 | Aydınlatma metni (KVKK privacy notice: title, intro and seven numbered sections; reads no session, never redirects) | /aydinlatma-metni |
 
-_All four implemented (src/app/page.tsx, giris, yonetim/giris, aydinlatma-metni). The notice page renders PRIVACY_NOTICE as plain React text; /giris and /yonetim/giris render the shared PrivacyNoticeLink. The notice's data-controller fields are bracketed placeholders to be filled before release._
+_Verified against src/app/page.tsx, src/app/giris/page.tsx, src/app/yonetim/giris/page.tsx and src/app/aydinlatma-metni/page.tsx. The root page only reads the session and redirects. Neither login page redirects a visitor who already has a session (only '/' does). Both login pages render the shared LoginForm and, below it, PrivacyNoticeLink ('Kişisel verilerin korunması: aydınlatma metni', a 48 px text button). The notice text is PRIVACY_NOTICE in src/lib/messages.ts, rendered as plain React text; its data-controller lines are bracketed placeholders ('[Veri sorumlusunun unvanı]', address, e-mail) that the code comment says are filled before release. src/proxy.ts only adds the CSP nonce headers to every request (matcher excludes _next/static, _next/image and favicon.ico) and contains no access logic, so every access rule lives in the pages themselves. /giris additionally renders a centred ds-hint version line below PrivacyNoticeLink ('Sürüm 0.1.0 · 3 saattir çalışıyor · Sunucu saati 09:07 · Saat dilimi: Europe/Istanbul · Ortam: production · Node: 24.11.0 · Platform: linux · Mimari: arm64', built by formatAppVersionLabel in src/lib/messages.ts). The version comes from src/lib/app-version.ts (server-only import of the root package.json); the other values come from ONE in-process call of the health/ready GET handler per request (src/app/giris/ready-uptime.ts readReadyVersionInfo; the browser never calls the ready endpoint and nothing is cached). serverTime is converted to Istanbul HH:MM at render time and does not tick in the browser; each value is validated and shown unchanged (never trimmed, mapped or replaced by a local default), an invalid or missing value drops only its own part, and a 503, throw or malformed body leaves just 'Sürüm {version}'. 'Platform' is the server's operating system, not the staff (platform) users._
 
 ### Admin pages
 
 **Repos:** dolmus-takip
 
-All authenticated pages show the panel title above the existing identity in the
-shared header: **Araç Sahibi Paneli** for owner sessions, **Şoför Paneli** for
-driver sessions and **Yönetim Paneli** for staff sessions. The title remains
-visible on report, record and other subpages; the plate/name or staff
-username/role and the logout button remain in the header.
-
-Authenticated staff pages share `TeamPageShell`: at 1024 px and wider, a
-sticky left menu shows **İşletmeler**, **İşlem geçmişi** and, for admins only,
-**Ekip hesapları**. Below 1024 px, the same navigation becomes a fixed bottom
-bar with icons and the labels **İşletmeler / Geçmiş / Ekip**. The active section
-has a petrol border and tinted background, plus `aria-current="page"`; business
-and vehicle subpages keep İşletmeler selected, team subpages keep Ekip selected.
-The shell includes an İçeriğe geç link, at least 48 px touch targets, bottom
-safe-area spacing and content padding so the bar does not cover the last item.
-Existing server session/role checks still decide access. Registered unsaved
-forms share the shell's registry, so leaving through the menu or a back link
-asks before discarding changes. Create-account/business/vehicle forms and
-business editing also register their unsaved fields. Login pages retain their
-simple centred layout.
-
-Owner and driver pages share `VehiclePageShell` and the same desktop left menu /
-phone bottom bar pattern. Every destination has an icon and a visible text label:
-owners see **Özet / Raporlar / Şoförlerim**, drivers see **Günlük kayıt / Araçtaki
-kayıtlar**. The owner's **+ Çalışma kaydı gir** remains a prominent action in Özet,
-separate from the three navigation destinations. These screens retain the 35 rem
-content width, existing petrol palette and readable typography. Each main screen
-has a visible heading and a short sentence explaining what the user can do.
-The owner summary puts confirmed cash first, then pending entries with **Kaydı
-aç**, then the detailed totals under **Dönem hesabı**, so the next action appears
-before the full income/expense breakdown. Period totals, pending records and
-their loading/error states still use the existing independent requests.
-
-Vehicle subpages use the same 48 px back-link style at the start of the content:
-**Özete dön**, **Günlük kayda dön**, **Araçtaki kayıtlara dön** or **Kayda dön**.
-Menu, back-link and owner record-history navigation consult the shared unsaved
-form registry. Work entry, editing, correction, and owner/staff driver-management
-forms register their unsaved fields; access still comes from each route's server
-session and role checks. The driver record list explains the initial person
-selection, uses **Şoförü seç** as its placeholder, and offers **Yenile** for the
-selected person's current records. The list is vehicle-scoped, not a promise of
-individual privacy.
-
-Daily entry and correction forms group fields under **Çalışma bilgileri** and
-**Hasılat ve giderler**, followed by the labelled **Hesap özeti** and the save
-action. A fresh entry starts on today's Istanbul date, shown as **Bugün**; start
-and end times remain empty for the user to enter. A stored draft keeps its own
-date and hours instead of being overwritten on reopening. Edit/correction forms
-retain the record's values. The delivery confirmation panel has a visible
-**Teslimi doğrula** heading and asks the user to check the received amount before
-confirming; calculations, validation and request-id handling are unchanged.
-
-Detail and creation pages have one shared back link at the start of the content
-area, with a left arrow, a 48 px minimum height and an explicit destination
-(e.g. **İşletmelere dön**, **İşletmeye dön**, **Araca dön**). The destination is
-the parent page, including when opened directly; browser history is not required.
-Filtered activity history links back to its vehicle or business. Main sections
-use the persistent navigation instead of a second, differently styled back link.
-
-The staff home page is titled **İşletmeler**, with **+ İşletme aç** beside the
-title. The three main staff lists use the wider desktop content area; search and
-status filters sit side by side on desktop. Detail and editing forms retain the
-35 rem reading width. Existing petrol colours, typography and button styles
-are reused.
-
 | # | Page | URL |
 | --- | --- | --- |
-| 1 | Şoför — günlük kayıt formu (implemented T3.1–T3.4, shared WorkEntryForm in driver mode: fixed plate, date, person picker, start/end time with a 'Bitiş ertesi gün' box and live duration, gross and fuel, one optional other expense + note, live read-only share and hand-over summary, 'Kaydet' saves the entry (T3.4) and replaces the form with 'Kaydedildi', '<name> · <date> · <duration>', 'Teslim edilecek tutar' and 'Henüz doğrulanmadı'; an unknown result locks the fields with 'Kaydı tekrar dene'; the saved result links 'Kaydı aç' to /sofor/kayitlar/:id; persistent 'Günlük kayıt / Araçtaki kayıtlar' navigation keeps the list accessible without scrolling through the form; after 'Yenile' a confirmed entry shows 'Teslim doğrulandı' with 'Alınan tutar' and 'Doğrulama zamanı' on separate lines, apart from 'Teslim edilecek tutar' — T4.6) | /sofor |
-| 2 | Şoför — Araçtaki kayıtlar (implemented T3.6: 'Kimin kayıtları?' picker of selectable drivers, then that person's visible entries newest day first with day, time, duration, hand-over and status ('Henüz doğrulanmadı' / 'Teslim doğrulandı' / 'Onay gerekmiyor'), 'Aç' and 'Daha fazla göster'; loading, error and empty states kept apart) | /sofor/kayitlar |
-| 3 | Şoför — kayıt detayı ve düzenleme (implemented T3.6: 'Kayıt detayı' with the server's current values and status (technical version text is hidden in the driver view); the edit form opens only for a pending entry of today, otherwise read-only with the edit-window note; a driver-kind entry may switch to another selectable driver; the kind is shown, never editable; delivery status implemented T4.6: 'Teslim edilecek tutar' and the status once, the pending hint 'Mal sahibi parayı aldığında burada görebileceksin.', for a confirmed entry 'Alınan tutar' and 'Doğrulama zamanı' on separate lines and, after a staff confirmation, 'Sahip adına platform desteği' without a username; a 'Yenile' button re-reads the entry (no polling; on failure the last known state stays, after a 401 'Yeniden giriş yap'); no confirm, correct or history control) | /sofor/kayitlar/:id |
-| 4 | Sahip — özet (implemented T5.5: header '<plate> · <owner name>' with 'Çıkış'; a visible 'Özet' heading with plain task guidance; the persistent 'Sahip bağlantıları' navigation 'Özet' (current), 'Raporlar' and 'Şoförlerim'; a primary '+ Çalışma kaydı gir' button; a 'Dönem' select (Bu hafta / Bu ay / Bu yıl, 'Bu ay' on open) and '← Önceki' / 'Sonraki →' moving one period using the server's period bounds; the range text (e.g. '1–30 Eylül 2026') as the section heading; 'Teslim alınan (onaylı)' with 'Yalnız doğruladığın şoför teslimleri' first, then 'Henüz doğrulanmayan kayıtlar (<range>)' listing the period's pending driver entries as cards (person, date · time range, expected hand-over, status, 'Kaydı aç' to /sahip/kayitlar/:id) with 'Daha fazla göster', or 'Bu dönemde bekleyen kayıt yok.'; the 'Dönem hesabı' section follows with 'Hasılat', 'Mazot', 'Diğer masraf', 'Şoför payı' and 'Hesaplanan kalan'; separate loading ('Kayıtlar yükleniyor…', no amount), empty period ('Bu dönemde kayıt yok.'), error ('Rapor yüklenemedi. Tekrar dene.' + 'Tekrar dene') and session-ended ('Giriş sayfasına git') states; a pending-list failure keeps the loaded totals; amounts are re-read on every visit, including a return from the back/forward cache) | /sahip |
-| 5 | Sahip — çalışma kaydı (implemented T3.3–T3.4: plate header, '← Özet', 'Kayıt türü' choice 'Kendim çalıştım' / 'Şoför adına' with nothing preselected; owner kind shows 'Çalışan: <owner> · Mal sahibi', 'Şoför payı' 0,00 TL, 'Giderlerden sonra kalan' and 'Kendi çalışmanda şoför payı ayrılmaz.'; driver kind shows the active-driver picker 'Şoförü seç' and 'Şoför payı (%20)' / 'Teslim edilecek tutar'; same date, time and amount fields as the driver form; 'Kaydet' saves the entry (T3.4); owner kind ends with 'Giderlerden sonra kalan' and 'Onay gerekmiyor', driver kind with 'Teslim edilecek tutar' and 'Henüz doğrulanmadı'; the saved result links 'Kaydı aç' to /sahip/kayitlar/:id) | /sahip/kayit/yeni |
-| 6 | Sahip — kayıt detayı, teslim onayı ve düzenleme (implemented T3.6 for unconfirmed editing, T4.2 for the first cash confirmation and T4.3 for correct-and-confirm: '← Özet', 'Kayıt detayı', then a summary '<person> · <plate>', '<date> · <time range>', status and amount rows ending with 'Beklenen teslim' (driver kind) or 'Giderlerden sonra kalan' (owner kind), no version line; for a pending driver-kind entry 'Aldığım tutar (TL)' prefilled with the expected amount (not a confirmation), 'Beklenenden <amount> az./fazla.' and 'Parayı aldım, tutar doğru'; after confirmation 'Teslim doğrulandı', 'Alınan tutar' and 'Doğrulama zamanı', plus 'Sahip adına platform desteği · <username>' when staff confirmed it, and no edit form; 'Kaydı düzenle' opens the edit form with 'Değişiklikleri kaydet' for unconfirmed entries; for a confirmed driver-kind entry 'Kaydı düzenle' opens 'Onaylanmış kaydı düzelt' (implemented T4.3): the daily fields with the server's values, a live 'Şoför payı (%20)' and 'Yeni beklenen teslim', 'Aldığım tutar (TL)' prefilled with the confirmed received amount and never shifted to the new expected amount, the difference note, 'Düzelt ve onayla' and 'Vazgeç'; success shows 'Kayıt düzeltildi ve onaylandı.'; a 'Geçmişi gör' link at the bottom of the page, in every state, opens /sahip/kayitlar/:id/gecmis) | /sahip/kayitlar/:id |
-| 7 | Sahip — raporlar (vehicle period report implemented: plate header, '← Özet', 'Raporlar' heading; 'Bu hafta' / 'Bu ay' / 'Bu yıl' buttons with 'Bu ay' selected on open; '← Önceki' / 'Sonraki →' move one period using the server's period bounds; the range text (e.g. '1–30 Eylül 2026') as the section heading; 'Hesaplanan kalan' and 'Teslim alınan (onaylı)' each with its explanation; a collapsed 'Hesap dökümünü gör' with gross, fuel, other expense, driver share, total duration, work days and entry count; separate loading ('Rapor yükleniyor…', no amount), empty ('Bu dönemde kayıt yok.'), error ('Rapor yüklenemedi. Tekrar dene.' + 'Tekrar dene') and session-ended ('Giriş sayfasına git') states; below the vehicle totals the note 'Bu tutarlar dönemin tamamındaki araç toplamıdır; günlük kayıt süzgeçlerinden etkilenmez.' and a 'Rapor bölümü' tab list 'Kişiler' (selected on open) / 'Gün gün'; the 'Kişiler' tab lists one card per person: name, 'Mal sahibi' next to the owner, '<duration> · N gün · N çalışma', 'Hasılat … · Pay …' and 'Ayrıntıyı gör'; the person detail shows '← Kişilere dön', the name, the period summary, Hasılat, Mazot, Diğer masraf, Pay and Hesaplanan kalan, then 'Kayıtlar' cards (date, time range, duration, gross and share, remainder, delivery status, 'Kaydı aç' → /sahip/kayitlar/:id) with 'Daha fazla göster'; its own loading ('Kişiler yükleniyor…', 'Kişi ayrıntısı yükleniyor…'), empty ('Bu dönemde kişi kaydı yok.'), error and session-ended states; changing the period closes an open person detail; the 'Gün gün' tab (implemented) shows 'Günlük kayıtları filtrele' with 'Kişi' ('Tüm kişiler' + the people of the same period's person report) and 'Teslim durumu' ('Tüm durumlar' + the three delivery status labels), then one card per entry, newest day first: date, person, time range, 'Hasılat', the expected hand-over ('Teslim edilecek tutar', or 'Giderlerden sonra kalan' with 'Onay gerekmiyor' for an owner entry), 'Teslim alınan' only on a confirmed entry, the delivery status and 'Kaydı aç' → /sahip/kayitlar/:id, with 'Daha fazla göster'; its own loading ('Günlük kayıtlar yükleniyor…'), empty ('Bu dönem ve süzgeçler için kayıt yok.', only after a successful empty response), error and session-ended states; a filter change re-reads only the list, a period change resets the filters and paging, and a failed next page keeps the loaded cards with 'Tekrar dene' on the same cursor; a return from the back/forward cache clears the amounts and re-reads the report) | /sahip/raporlar |
-| 8 | Sahip — Şoförlerim (implemented S2.4; a person whose name was anonymised shows the anonymisation note and no 'Düzenle') | /sahip/soforler |
-| 9 | Ekip — işletme/araç bulma (implemented: 'Plaka veya işletme ara' + 'Durum' filter mirrored in the URL; empty query lists businesses, a query lists vehicle cards with 'Destek ekranını aç' / 'Araç bilgisi'; '+ İşletme aç' and 'İşlem geçmişi' links; 'Ekip hesapları' link for admins only) | /yonetim |
-| 10 | Ekip — işletme oluşturma (implemented) | /yonetim/isletmeler/yeni |
-| 11 | Ekip — işletme düzenleme (implemented; lists the business's vehicles with links and '+ Araç ekle'; admin only: 'Adı anonimleştir' in the owner section behind a confirm dialog, an anonymised owner shows the anonymous name and the note instead of the rename form) | /yonetim/isletmeler/:id |
-| 12 | Ekip — araç oluşturma / düzenleme, pasife alma ve şifre sıfırlama (implemented; detail page shows the pinned support target header and links to 'Şoförler') | /yonetim/isletmeler/:id/araclar/yeni; /yonetim/araclar/:id |
-| 13 | Ekip — araç şoförleri (implemented S2.4; same driver screen as Şoförlerim plus global person deactivation and a password-reset link; pinned support target header; admin only: 'Adı anonimleştir' per row behind a confirm dialog; an anonymised row offers neither rename nor anonymisation) | /yonetim/araclar/:id/soforler |
-| 14 | Ekip — müşteriye destek alanı (implemented: pinned support target header + links to '+ Çalışma kaydı gir', 'Özet', 'Raporlar', Şoförler, Araç bilgisi and this vehicle's history; no delivery-confirmation link is offered) | /yonetim/araclar/:id/destek |
-| 15 | Ekip — sahip adına çalışma kaydı (implemented T3.3–T3.4: team header, pinned support target header, '← Destek'; 'Sahip çalıştı' / 'Şoför adına' with nothing preselected; driver list read with the X-Target-Vehicle header; inactive vehicle or business → notice and a locked form; 'Kaydet' saves on behalf of the owner with the X-Target-Vehicle header (T3.4); the saved result links 'Kaydı aç' to /yonetim/araclar/:id/kayitlar/:entryId) | /yonetim/araclar/:id/kayit/yeni |
-| 16 | Ekip — kayıt detayı, sahip adına teslim onayı ve düzeltme (implemented T3.6 for editing and the staff on-behalf confirmation change: team header, pinned support target header, '← Destek' back link; the 'Güncel kayıt' detail list (with version) and the edit form, sent with X-Target-Vehicle; for a pending driver-kind entry the shared confirmation panel with 'Sahip adına alınan tutar' prefilled with the expected amount and 'Sahip adına teslimi onayla' (no 'Aldığım tutar' / 'Parayı aldım' wording); after confirmation 'Teslim doğrulandı', 'Alınan tutar', 'Doğrulama zamanı' and 'Sahip adına platform desteği · <username>' for a staff confirmation; for a confirmed driver-kind entry 'Kaydı düzenle' opens 'Onaylanmış kaydı düzelt' with 'Sahip adına alınan tutar' and 'Düzelt ve onayla'; confirmation and correction requests carry X-Target-Vehicle; inactive vehicle or business → notice, no editing, the received field and the correction form locked; 'Hedefi değiştir' asks for confirmation when a received amount is typed and clears this vehicle's edit, confirmation and correction drafts; an entry of another vehicle under this URL → 404; a 'Geçmişi gör' link opens /yonetim/araclar/:id/kayitlar/:entryId/gecmis) | /yonetim/araclar/:id/kayitlar/:entryId |
-| 17 | Ekip — işlem geçmişi (implemented: read-only list, optional vehicle or business filter with 'Filtreyi kaldır', 'Daha fazla göster'; team-account rows add 'Ekip hesabı: <username>') | /yonetim/islem-gecmisi |
-| 18 | Yönetici — ekip hesapları (implemented S2.6: list incl. inactive accounts with '+ Hesap aç'; each card username, full name, role, Aktif/Pasif, 'Düzenle' and 'Şifre sıfırla') | /yonetim/ekip |
-| 19 | Yönetici — ekip hesabı açma (implemented S2.6: username, full name, role, initial password) | /yonetim/ekip/yeni |
-| 20 | Yönetici — ekip hesabı düzenleme (implemented S2.6: 'Hesap bilgisi' full name + role, 'Aktiflik' deactivate behind a confirm dialog / reactivate, 'Şifre sıfırlama') | /yonetim/ekip/:id |
-| 21 | Sahip — kayıt geçmişi (implemented: plate header, '← Kayıt detayı', 'Kayıt geçmişi' heading, the shared read-only history: a 'Güncel kayıt' summary and the 'Değişiklikler' list with 'Kayıt oluşturuldu', 'Kayıt düzenlendi' with before → after lines and one 'Teslim doğrulandı' row per confirmation, the current one marked 'Güncel', a staff confirmation row adding 'Sahip adına platform desteği · <username>'; no edit, delete or total) | /sahip/kayitlar/:id/gecmis |
-| 22 | Ekip — kayıt geçmişi (implemented: team header, pinned support target header, '← Kayıt detayı', the same read-only history incl. the staff confirmation trace; inactive vehicle or business → notice, reading still allowed) | /yonetim/araclar/:id/kayitlar/:entryId/gecmis |
-| 23 | Ekip — araç özeti, destek modu (implemented S5.5: team header, pinned support target header, '← Destek', 'Özet' heading, the inactive-target notice when the vehicle or business is inactive (reading still allowed); the same owner summary component as /sahip — period select, previous/next, totals, 'Teslim alınan (onaylı)' and the pending list — with every request carrying X-Target-Vehicle, 'Kaydı aç' going to /yonetim/araclar/:id/kayitlar/:entryId and the session-ended link going to /yonetim/giris) | /yonetim/araclar/:id/ozet |
-| 24 | Ekip — araç raporları, destek modu (implemented S5.5: team header, pinned support target header, '← Destek', 'Raporlar' heading, the inactive-target notice (reading still allowed); the same vehicle period report as /sahip/raporlar — vehicle totals, 'Kişiler' with person detail and 'Gün gün' with filters — with every request carrying X-Target-Vehicle, every 'Kaydı aç' going to /yonetim/araclar/:id/kayitlar/:entryId and the session-ended link going to /yonetim/giris) | /yonetim/araclar/:id/raporlar |
+| 1 | Şoför — Günlük kayıt (WorkEntryForm in driver mode: date, 'Kim çalıştı?', start/end time with 'Bitiş ertesi gün', gross, fuel, optional other expense, live share and hand-over card, 'Kaydet'; saved result with delivery badge, 'Yenile', 'Kaydı aç' and 'Başka bir çalışma kaydı gir'; 'Kayıtlarım' button-link below the form) | /sofor |
+| 2 | Şoför — Kayıtlarım (DriverEntriesList: 'Kimin kayıtları?' picker, then that person's entries newest day first as whole-card links with day, time range · duration, 'Teslim edilecek tutar' and delivery badge; 'Daha fazla göster') | /sofor/kayitlar |
+| 3 | Şoför — Kayıt detayı (WorkEntryEditForm in driver mode: 'Güncel kayıt' card with delivery status and 'Sürüm N', 'Yenile'; edit form only for today's pending entry; no confirm, correct or history control) | /sofor/kayitlar/:id |
+| 4 | Sahip — Özet (header plate · owner name; tabs 'Özet' / 'Raporlar' / 'Şoförlerim'; '+ Çalışma kaydı gir'; OwnerSummary: 'Dönem' select, '← Önceki' / 'Sonraki →', period totals, 'Teslim alınan (onaylı)', pending entries) | /sahip |
+| 5 | Sahip — Çalışma kaydı (WorkEntryForm in owner mode: 'Kayıt türü' 'Kendim çalıştım' / 'Şoför adına', nothing preselected) | /sahip/kayit/yeni |
+| 6 | Sahip — Kayıt detayı ve teslim onayı (entry summary; 'Aldığım tutar (TL)' + 'Parayı aldım, tutar doğru' for a pending driver entry; 'Kaydı düzenle' for an unconfirmed entry or the 'Onaylanmış kaydı düzelt' correction; 'Geçmişi gör') | /sahip/kayitlar/:id |
+| 7 | Sahip — Kayıt geçmişi (read-only WorkEntryHistory: 'Güncel kayıt' and 'Değişiklikler') | /sahip/kayitlar/:id/gecmis |
+| 8 | Sahip — Raporlar (VehiclePeriodReport: 'Bu hafta' / 'Bu ay' / 'Bu yıl', previous/next, totals, 'Hesap dökümünü gör', 'Kişiler' and 'Gün gün' tabs) | /sahip/raporlar |
+| 9 | Sahip — Şoförlerim (DriversManager in owner mode: add, rename, deactivate on this vehicle, link an existing person, inactive drivers on demand) | /sahip/soforler |
+| 10 | Ekip — Yönetim ana ekranı (AdminSearch: 'Plaka veya işletme ara' + 'Durum' mirrored in the URL; '+ İşletme aç', 'İşlem geçmişi'; 'Ekip hesapları' for admins only) | /yonetim |
+| 11 | Ekip — İşletme aç (business name + owner full name, 'İşletmeyi kaydet') | /yonetim/isletmeler/yeni |
+| 12 | Ekip — İşletme detayı (name, owner rename or owner assignment, admin-only 'Adı anonimleştir', vehicle list with '+ Araç ekle', 'Aktiflik') | /yonetim/isletmeler/:id |
+| 13 | Ekip — Araç ekle (form, or an explanation with 'İşletmeye dön' when the business is inactive or has no owner) | /yonetim/isletmeler/:id/araclar/yeni |
+| 14 | Ekip — Araç bilgisi (support band, plate + badge, 'Şoförler' link, 'Araç bilgisi', 'Aktiflik', 'Şifre sıfırlama' at #sifre-sifirlama) | /yonetim/araclar/:id |
+| 15 | Ekip — Araç şoförleri (DriversManager in staff mode: adds 'Şifre sıfırla', 'Tüm araçlarda pasife al', 'Kişiyi yeniden aktifleştir' and admin-only 'Adı anonimleştir') | /yonetim/araclar/:id/soforler |
+| 16 | Ekip — Destek (support landing: band, 'Destek' heading, six links: '+ Çalışma kaydı gir', 'Özet', 'Raporlar', 'Şoförler', 'Araç bilgisi', 'Bu aracın işlem geçmişi') | /yonetim/araclar/:id/destek |
+| 17 | Ekip — Sahip adına çalışma kaydı (WorkEntryForm in staff mode: 'Sahip çalıştı' / 'Şoför adına'; locked with the inactive-target notice) | /yonetim/araclar/:id/kayit/yeni |
+| 18 | Ekip — Kayıt detayı, sahip adına onay ve düzeltme ('Güncel kayıt' card, 'Sahip adına alınan tutar' + 'Sahip adına teslimi onayla', open edit form for unconfirmed entries, correction for confirmed driver entries, 'Geçmişi gör') | /yonetim/araclar/:id/kayitlar/:entryId |
+| 19 | Ekip — Kayıt geçmişi (same read-only history; inactive target: notice, reading allowed) | /yonetim/araclar/:id/kayitlar/:entryId/gecmis |
+| 20 | Ekip — Araç özeti, destek modu (OwnerSummary for the target vehicle) | /yonetim/araclar/:id/ozet |
+| 21 | Ekip — Araç raporları, destek modu (VehiclePeriodReport for the target vehicle) | /yonetim/araclar/:id/raporlar |
+| 22 | Ekip — İşlem geçmişi (read-only audit list, optional vehicle or business filter with 'Filtreyi kaldır', 20 per page) | /yonetim/islem-gecmisi |
+| 23 | Yönetici — Ekip hesapları (list incl. inactive accounts, '+ Hesap aç', 'Düzenle', 'Şifre sıfırla') | /yonetim/ekip |
+| 24 | Yönetici — Ekip hesabı aç (username, full name, role, initial password) | /yonetim/ekip/yeni |
+| 25 | Yönetici — Ekip hesabı detayı ('Hesap bilgisi', 'Aktiflik', 'Şifre sıfırlama') | /yonetim/ekip/:id |
 
-_URLs are DESIGN §1 proposals; implemented routes verified in src/app. Hiding a button never replaces server authorization. '+ Araç ekle' is shown only for an active business with an owner; the server rejects the other cases with 422 anyway. Vehicle sessions opening either vehicle page are redirected to /sahip or /sofor. The vehicle detail page carries a 'Şifre sıfırlama' section (#sifre-sifirlama, T2.3); it is disabled with an explanatory text when the vehicle or its business is inactive. S2.4: /sahip/soforler (owner session only; staff → /yonetim, driver → /sofor, none → /giris) and /yonetim/araclar/:id/soforler (staff only; vehicle sessions → /sahip or /sofor; unknown vehicle → 404) both render the shared DriversManager component; the staff mode adds the X-Target-Vehicle header, 'Tüm araçlarda pasife al' / 'Kişiyi yeniden aktifleştir' and a 'Şifre sıfırla' link to /yonetim/araclar/:id#sifre-sifirlama. /sahip gained a 'Şoförlerim' link; the vehicle detail page gained a 'Şoförler' link. Admin support/audit change: /yonetim renders AdminSearch (client-side reads of GET /api/v1/admin/businesses|vehicles) instead of the server-rendered business list, plus an 'İşlem geçmişi' link. /yonetim/araclar/:id/destek and /yonetim/islem-gecmisi use the same session checks as the vehicle page (no session → /yonetim/giris; vehicle sessions → /sahip or /sofor; unknown vehicle or business → 404); the support target is derived server-side from the vehicle id in the URL. SupportTargetHeader ('Destek: <business>', 'Araç: <plate> · Sahip: <owner>', 'İşlemi yapan: <username> (<role>)', 'Hedefi değiştir') is rendered on /destek, /yonetim/araclar/:id and /yonetim/araclar/:id/soforler inside UnsavedChangesProvider. The history page filter comes only from ?vehicleId= / ?businessId= (the support page links with vehicleId). Team accounts (S2.6): /yonetim/ekip, /yonetim/ekip/yeni and /yonetim/ekip/:id share readTeamPageContext (no session → /yonetim/giris; vehicle sessions → /sahip or /sofor; the role is read fresh per request); a support user gets the unauthorized text and no account data is read; an unknown account id → 404. The detail page wraps TeamUserDetailForm in UnsavedChangesProvider. When an admin deactivates their own account or resets their own password the screen sends them to /yonetim/giris?oturum=bitti, where the staff login page shows 'Oturumun sona erdi. Yeniden giriş yap.' above the form. T3.1: /sofor now renders WorkEntryForm below the plate header instead of the placeholder text. The server computes today's Europe/Istanbul date once (istanbulToday) and passes it as a prop; the form reads the selectable drivers from GET /api/v1/drivers, re-reads the list on submit to check the chosen person is still selectable, and writes nothing — the success note states the entry is not saved yet. T3.2: WorkEntryForm adds 'Hasılat (TL)' and 'Mazot (TL)' text inputs (inputMode decimal), a '+ Masraf ekle' toggle opening 'Diğer masraf (TL)' + 'Açıklama' (maxLength 200) with 'Masrafı kaldır' — a filled section asks for confirmation through ConfirmDialog — and a read-only #work-summary status region ('Şoför payın (%20)', 'Teslim edilecek tutar', '—' while any amount is missing or invalid, a warning when the hand-over is negative). The summary is computed in the browser with calculateWorkEntryAmounts('driver', …) for display only; it is never sent and never stored. T3.3: WorkEntryForm moved to src/app/_components/work-entry-form.tsx with a mode prop (driver | owner | staff), ownerName, targetVehicleId and disabled. /sahip gained a '+ Çalışma kaydı gir' link above 'Şoförlerim'. /sahip/kayit/yeni uses the same session checks as /sahip (no session → /giris, staff → /yonetim, driver → /sofor) and reads the owner's name server-side through the session's own scope. /yonetim/araclar/:id/kayit/yeni uses the same session checks as the support page (no session → /yonetim/giris; vehicle sessions → /sahip or /sofor; unknown vehicle → 404), derives the target only from the vehicle id in the URL, renders SupportTargetHeader inside UnsavedChangesProvider (so 'Hedefi değiştir' asks for confirmation when the form is dirty) and locks the form with the inactive-target notice when the vehicle or its business is inactive. In owner and staff mode the kind choice is explicit ('Kayıt türünü seç.' when missing), the summary appears only after a kind is chosen, switching kind clears the chosen person, the picker is derived from the management view of GET /api/v1/drivers (active assignment + active person only) and the empty-list text points to 'Şoförlerim' (owner) or 'Şoförler' (staff). The support page now links '+ Çalışma kaydı gir' to /yonetim/araclar/:id/kayit/yeni. T3.4: the three pages pass vehicleId, the session's scopeKey and the CSRF token to WorkEntryForm (/sofor now redirects to /giris when the session carries no vehicle). 'Kaydet' sends POST /api/v1/work-entries with X-CSRF-Token (and X-Target-Vehicle for staff); driver kind re-reads GET /api/v1/drivers once before the first send. Fields + requestId are kept through useStoredDraft under 'kayit-<vehicleId>' (24 h; cleared on logout and, for staff, by 'Hedefi değiştir' because vehicleDraftNames now lists four drafts); the request body is frozen into the draft before the fetch. 'Kaydedildi' appears only after a 201 and clears the draft; a network error, unreadable body, 5xx or malformed 201 keeps the fields locked with 'Kaydın gönderilip gönderilmediği bilinmiyor. Alanlar kilitlendi; tekrar dene, aynı kayıt yalnız bir kez oluşur.' and the button 'Kaydı tekrar dene', which re-sends the frozen body byte for byte with the same requestId, also after a page reload, without re-reading the driver list. On a first attempt every definite error releases the form with a new requestId; after an attempt that may have arrived only 422 and 409 REQUEST_ID_REUSED release it, while 401/403/404 keep the frozen body and requestId. 409 shows 'Bu kayıt başka bir denemeyle çakıştı. Bilgileri kontrol edip yeniden kaydet.'; the server's own error message is never shown. 'Başka bir çalışma kaydı gir' returns to an empty form. T3.6: WorkEntryForm's saved result adds 'Kaydı aç' (workEntryDetailHref: /sofor/kayitlar/:id, /sahip/kayitlar/:id or /yonetim/araclar/:id/kayitlar/:entryId); /sofor adds a 'Kayıtlarım' link below the form. /sofor/kayitlar (driver session only; owner → /sahip, staff → /yonetim, none → /giris) renders DriverEntriesList: the person comes from GET /api/v1/drivers, the entries from GET /api/v1/work-entries?workerPersonId=; each request aborts the previous one so a stale response never overwrites the list; nothing is written to browser storage; a network error or 401/403 never shows the empty text. /sofor/kayitlar/:id, /sahip/kayitlar/:id and /yonetim/araclar/:id/kayitlar/:entryId read the entry server-side with readWorkEntryForScope (unknown, other-vehicle and K1-invisible entries → 404) and render WorkEntryEditForm in driver, owner or staff mode; the staff page uses the same session checks and target derivation as the staff work-entry page, wraps it in UnsavedChangesProvider and disables writing for an inactive vehicle or business. WorkEntryEditForm shows the server's values ('Güncel kayıt': kind, person, day, time, duration, gross, fuel, other expense, share, 'Teslim edilecek tutar' or 'Giderlerden sonra kalan', 'Sürüm N', status 'Henüz doğrulanmadı' / 'Onaylandı' / 'Onay gerekmiyor') and, when canEditEntry allows, 'Kaydı düzenle' with the daily fields; the kind is displayed, never editable; for a driver-kind entry the picker lists selectable drivers plus the entry's current person marked '(pasif)' when no longer selectable. The edit draft 'kayit-duzenle-<vehicleId>-<entryId>' is separate from the create draft and carries its baseVersion; PATCH sends the draft's version, not the freshly read one. A draft whose version differs from the entry (saved from another tab or device) locks the fields and shows the canonical conflict text with 'Güncel değerleri yükle' and 'Benim değerlerimle devam et'; 409 VERSION_CONFLICT / ENTRY_CONFIRMED re-reads the entry and keeps the user's values as the comparison draft; a confirmed entry with unsaved values shows 'Kaydedilmemiş değişikliklerin bu cihazda saklı.' and 'Taslağı sil'. An unknown result locks the fields with 'Değişikliğin gönderilip gönderilmediği bilinmiyor. Alanlar kilitlendi; tekrar dene, aynı değişiklik yalnız bir kez uygulanır.' and 'Değişikliği tekrar dene', which re-sends the frozen body with the same requestId and version; success shows 'Değişiklikler kaydedildi'. clearVehicleDrafts ('Hedefi değiştir') now also removes the vehicle's edit drafts by key prefix. T4.2: /sahip/kayitlar/:id passes the plate to WorkEntryEditForm; in owner mode the form renders OwnerEntrySummary instead of the 'Güncel kayıt' list and WorkEntryConfirmPanel below it, and the edit form stays behind a 'Kaydı düzenle' button until opened (a dirty, pending or stale edit draft keeps it open). Driver and staff modes are unchanged. The panel shows the received field only for a pending driver-kind entry; the prefill follows the server entry until the user types; a negative expected hand-over leaves the field empty with the negative-remainder warning. The confirm draft 'kayit-duzenle-<vehicleId>-<entryId>-onay' starts with the edit-draft prefix, so logout and 'Hedefi değiştir' clear it too. POST /api/v1/work-entries/:id/confirm is sent with X-CSRF-Token and the body { requestId, version, receivedCents } frozen into the draft before the fetch; success is shown only from a 200 carrying status confirmed and a confirmation, and the received amount and time come from the server's confirmation. A network error, unreadable body, 5xx or malformed 200 keeps the button locked with 'Kaydın sonucu kontrol ediliyor.' and 'Sonucu şimdi kontrol et', which re-sends the frozen body with the same requestId, also after a reload. A pending confirmation locks the edit form, and a pending or stale edit draft blocks the confirmation; 409 VERSION_CONFLICT / ENTRY_CONFIRMED re-reads the entry. The server's error message is never shown. T4.3: in owner mode WorkEntryEditForm renders WorkEntryCorrectForm below the confirmation panel for a confirmed entry that carries a confirmation (not when writing is disabled); the edit form's read-only ENTRY_CONFIRMED note is then not shown. Driver and staff modes keep a confirmed entry read-only and show no correction control. The correction form starts closed behind 'Kaydı düzenle'; opening it builds a clean draft from the server entry (correctDraftFromEntry: received text = confirmation.receivedCents, not the remainder). The draft 'kayit-duzenle-<vehicleId>-<entryId>-duzelt' starts with the edit-draft prefix, so logout and 'Hedefi değiştir' clear it too, and carries its baseVersion; a pending draft whose version differs from the entry locks the fields with the canonical conflict text, 'Güncel değerleri yükle' and 'Benim değerlerimle devam et'. 'Düzelt ve onayla' with no change shows the no-change text and sends nothing. POST /api/v1/work-entries/:id/correct-and-confirm is sent with X-CSRF-Token and the body (PATCH body + receivedCents) frozen into the draft before the fetch; success is shown only from a 200 carrying status confirmed and a confirmation of the current version. A network error, unreadable body, 5xx or malformed 200 locks the fields with 'Düzeltmenin gönderilip gönderilmediği bilinmiyor. Alanlar kilitlendi; tekrar dene, aynı düzeltme yalnız bir kez uygulanır.' and the retry re-sends the frozen body with the same requestId, also after a reload; 409 VERSION_CONFLICT / ENTRY_NOT_CONFIRMED re-reads the entry and keeps the user's values. 'Vazgeç' sends nothing and, with unsaved values, asks 'Değişiklikler silinsin mi?' ('Sil ve kapat' / 'Düzeltmeye dön'). The server's error message is never shown. Work-entry history pages: /sahip/kayitlar/:id/gecmis runs the owner detail page's session checks before any read (no session → /giris, staff → /yonetim, driver → /sofor); /yonetim/araclar/:id/kayitlar/:entryId/gecmis runs the staff detail page's checks and target derivation (no session → /yonetim/giris, vehicle sessions → /sahip or /sofor, unknown vehicle → 404) inside UnsavedChangesProvider with SupportTargetHeader and shows the inactive-target notice without blocking the read. Both read server-side with readWorkEntryHistoryForScope (unknown or out-of-scope entry → 404) and render the shared WorkEntryHistory component: the 'Güncel kayıt' summary (#history-current: person, day, time range, duration, gross, fuel, other expense only when used, 'Şoför payı' for driver kind, 'Teslim edilecek tutar' or 'Giderlerden sonra kalan', 'Alınan tutar' of the current confirmation only, status, 'Sürüm N') and the 'Değişiklikler' list (#history-list) built by buildHistoryRows in version order — 'Kayıt oluşturuldu', 'Kayıt düzenlendi' with '<label>: <before> → <after>' lines, and 'Teslim doğrulandı' with 'Alınan tutar: <amount>' and a 'Güncel' badge on the current version's confirmation; each row shows 'Sürüm N · <Istanbul time>', the actor ('<username> · Yönetici|Destek' for staff, 'Sahip oturumu · <plate>' / 'Şoför oturumu · <plate>' for vehicle sessions, never a person name) and, for staff only, 'Sahip adına <name>' / 'Şoför adına <name>'. A plain confirmation revision and a correct-and-confirm revision without other changes appear only as their confirmation row; the received amount is never repeated in change lines; nothing is summed. The owner and staff detail pages gained a 'Geçmişi gör' link; the driver detail page has none. Staff on-behalf confirmation change: WorkEntryEditForm now renders WorkEntryConfirmPanel and WorkEntryCorrectForm in staff mode too (canConfirm = owner or staff), which supersedes the earlier statements that the staff mode has neither; only the driver mode keeps a confirmed entry read-only. In staff mode both components get onBehalf (labels WORK_ENTRY_MESSAGES.receivedLabelOnBehalf 'Sahip adına alınan tutar' and confirmButtonOnBehalf 'Sahip adına teslimi onayla') and targetVehicleId from the URL, so POST /confirm, POST /correct-and-confirm and the correction form's driver-list read carry X-Target-Vehicle next to X-CSRF-Token. The staff page keeps the 'Güncel kayıt' list instead of OwnerEntrySummary. With an inactive target the received field is disabled (blocked) and the correction form stays visible but locked (open button, fields and submit disabled). WorkEntryConfirmPanel registers a typed-but-unsent or pending received amount through useUnsavedChanges, so 'Hedefi değiştir' asks 'Değişiklikleri bırakıp çık?' (the registry is a no-op on owner pages, which have no provider). A confirmed entry whose confirmation.actor is platform_user shows WORK_ENTRY_MESSAGES.supportTrace 'Sahip adına platform desteği · <username>' under 'Doğrulama zamanı' on the owner and staff detail pages; the shared WorkEntryHistory adds the same line to a staff confirmation row (formatHistorySupportTrace), so it appears on both history pages. Driver delivery status (T4.6): a new shared WorkEntryDeliveryStatus renders deliveryStatusView (src/lib/work-entry-ui.ts) — expected label and amount, status text, the driver-only pending hint and, only for status confirmed with a confirmation, 'Alınan tutar' and 'Doğrulama zamanı' (Istanbul time) on separate lines plus the support trace (WORK_ENTRY_MESSAGES.supportTraceAnonymous 'Sahip adına platform desteği' in driver mode, supportTrace with the username otherwise). WorkEntryForm's saved result and WorkEntryEditForm's EntryDetail in driver mode use it (the owner summary and the staff 'Güncel kayıt' list are unchanged); SavedWorkEntry now carries confirmation. DriverEntriesList rows use deliveryStatusLabel ('Teslim doğrulandı' instead of 'Onaylandı'). WorkEntryEditForm in driver mode adds 'Yenile' (refreshDriverStatus: one GET /api/v1/work-entries/:id per press, no automatic retry, a read older than the shown version never replaces it; failure shows 'Güncel kayıt okunamadı. Tekrar dene.' or, on 401, 'Oturumun sona erdi. Yeniden giriş yap.' with a 'Yeniden giriş yap' link). WorkEntryConfirmPanel prints the support trace only when a username is present. Vehicle period report: /sahip gained a 'Raporlar' link (REPORT_MESSAGES.link) after 'Şoförlerim'. /sahip/raporlar uses the same session checks as /sahip (no session → /giris, staff → /yonetim, driver → /sofor) and renders the client component VehiclePeriodReport (src/app/_components/vehicle-period-report.tsx) with helpers in src/lib/report-ui.ts: it reads GET /api/v1/reports/vehicles?period=&date= (date omitted on first open, so the server uses today); the range text and the previous/next anchors come only from the server's startDate/nextStartDate (previous = the day before startDate, next = nextStartDate), the browser does no period arithmetic; every request aborts the previous one so a stale response never overwrites a newer period; the previous period's amounts are never shown under a new heading; a malformed body counts as an error and no partial data is shown; cent totals are parsed as unbounded BigInt (parseApiTotalCents in src/lib/money.ts, no Number()); nothing is written to browser storage; the server's error message is never shown. Texts live in REPORT_MESSAGES (src/lib/messages.ts). The person period report change added src/app/_components/people-period-report.tsx, mounted by vehicle-period-report.tsx only after the vehicle report loads and keyed by (period, startDate) so a period change unmounts it with all its state; the detail is keyed by person id and every request carries its own AbortController, so an older person's or period's response never appears under a new heading; a malformed body counts as an error, the server's error message is never shown and nothing is written to browser storage. Parsing and view models (parsePeoplePeriodReport, parsePersonPeriodReport, peoplePeriodReportView, personDetailView, personEntryView, buildPeoplePeriodReportUrl, buildPersonPeriodReportUrl) live in src/lib/report-ui.ts; texts in REPORT_MESSAGES.people. The tablist holds only the 'Kişiler' tab today. Daily-entries change: VehiclePeriodReport now renders the section tab list itself (people | daily) and mounts PeoplePeriodReport or the new DailyEntriesReport (src/app/_components/daily-entries-report.tsx), each keyed by (period, startDate); the filters live inside DailyEntriesReport, so the vehicle summary is neither re-read nor changed by them; person options come from GET /api/v1/reports/people for the same period; every list request carries its own AbortController and a filter or period change also aborts a pending next page; nothing is written to browser storage. The owner summary change replaced the /sahip placeholder: src/app/sahip/page.tsx renders VehiclePageHeader with the new optional ownerName prop (readVehicleOwnerNameForDisplay), the tab nav and the new client component OwnerSummary (src/app/_components/owner-summary.tsx), which reads GET /api/v1/reports/summary and mounts the pending list keyed by (period, server startDate) reading GET /api/v1/work-entries?period&date&status=pending; each request carries its own AbortController and a period change aborts both; a persisted pageshow re-reads; nothing is kept in module state or browser storage and the server's error.message is never shown; texts live in REPORT_MESSAGES.summary and the view model comes from buildOwnerSummaryUrl, parseOwnerSummary and ownerSummaryView in src/lib/report-ui.ts. Staff summary and reports (S5.5): /yonetim/araclar/:id/ozet and /yonetim/araclar/:id/raporlar run the support page's session checks and target derivation (no session → /yonetim/giris; vehicle sessions → /sahip or /sofor; unknown vehicle → 404; the target comes only from the vehicle id in the URL, resolved server-side through getVehicleDetail), render TeamPageHeader and SupportTargetHeader inside UnsavedChangesProvider, and mount OwnerSummary / VehiclePeriodReport keyed by the vehicle id with targetVehicleId, so switching vehicle leaves no amount of the previous one. targetVehicleId flows into PendingEntries, PeoplePeriodReport, PersonDetail and DailyEntriesReport: fetchParsed and fetchReport add the X-Target-Vehicle header, personEntryView / personDetailView / dailyEntryCardView in src/lib/report-ui.ts build workEntryDetailHref('staff', …) links, and reportLoginHref sends a 401 to /yonetim/giris instead of /giris. The support page links SUPPORT_MESSAGES.linkSummary 'Özet' and linkReports 'Raporlar' (its page comment now states summary and reports exist; delivery confirmation still has no link there). VehiclePeriodReport now also re-reads on a persisted pageshow, like OwnerSummary. KVKK anonymisation change: /yonetim/isletmeler/:id and /yonetim/araclar/:id/soforler pass canAnonymize = (session role === 'admin'); business-detail-form.tsx (OwnerRenameSection) and DriversManager (staff mode with businessId) render 'Adı anonimleştir', a ConfirmDialog with PERSON_ANONYMIZE_MESSAGES and a stored draft that freezes requestId, person id and version before the fetch, so an unknown result is retried with the same body after a reload ('Tekrar kontrol et'); buildOpRequest kind 'anonymize' posts to the business-scoped admin endpoint and rowNameActions hides rename and anonymise on anonymised rows. Hiding the control never replaces the server check (person.anonymize)._
+_Verified against the 29 page.tsx files under src/app: 4 public (see Public pages) and these 25, which all read the session first (readPageSession, or readTeamPageContext for the team pages). Driver pages: no session → /giris, staff session → /yonetim, owner → /sahip, a driver session without a vehicle → /giris. Owner pages: no session → /giris, staff → /yonetim, driver → /sofor. Staff pages: no session → /yonetim/giris, vehicle sessions → /sahip or /sofor; an unknown vehicle, business or team account, an unknown or out-of-scope entry, or an entry of another vehicle under the URL → 404. Team-account pages: same redirects; a support user gets the page shell with 'Bu işlem için erişimin yok.' and no account data is read. Every page under /yonetim/araclar/:id derives the support target only from the vehicle id in the URL (getVehicleDetail) and renders TeamPageHeader plus SupportTargetHeader inside UnsavedChangesProvider; destek, kayit/yeni, kayitlar/:entryId, gecmis, ozet and raporlar show 'Araç veya işletme pasif; bilgiler okunabilir, değişiklik yapılamaz.' for an inactive vehicle or business, and the work-entry, confirmation and correction forms are then locked. In staff mode the shared client components send X-Target-Vehicle with every request and link entries to /yonetim/araclar/:id/kayitlar/:entryId. Hiding a control never replaces the server check: '+ Araç ekle' is shown only for an active business with an owner (the server also rejects an owner-less business with 422 'Bu işletmenin sahibi yok.'); 'Adı anonimleştir' is shown only when the session role is admin. Every page is one column capped at 35rem (560 px)._
 
 ## Wireframes
 
@@ -125,83 +62,111 @@ Dolmuş Takip
 Günlük hesabını kolayca kaydet
 
 Plaka
-[ 35 ABC 123                         ]
+[ 35 ABC 123                       ]
 Şifre
-[ •••••••••                 Göster  ]
+[ •••••••••              ] [ Göster ]
 
-[             Giriş yap             ]
+[            Giriş yap             ]
 
 Giriş yapamıyorsan hesabını açan
 ekipten yardım al.
+
+Kişisel verilerin korunması:
+aydınlatma metni
+
+--- staff variant: /yonetim/giris ---
+(‹! Oturumun sona erdi. Yeniden giriş
+ yap.›  only with ?oturum=bitti)
+Ekip girişi
+Kullanıcı adı
+[                                  ]
+Şifre
+[ •••••••••              ] [ Göster ]
+[            Giriş yap             ]
+(same help text and privacy-notice link)
 ```
 
-_Mobile layout; desktop: centered, max 480 px form._
+_Notation in all wireframes: [ … ] button or input, ‹ … › status badge, +--+ card or panel, plain lines are text or links. Mobile layout; on wide screens the same centred column, max 480 px (max-w-[30rem]). LoginForm (src/app/_components/login-form.tsx): title 'Dolmuş Takip' (ds-title) with the subtitle only on the vehicle variant; 'Göster' is a separate secondary button beside the password field (aria-pressed, switches to 'Gizle'); 'Giriş yap' is the full-width 56 px primary button; the help text is centred secondary text; PrivacyNoticeLink is a text button._
 
 ### Araç girişi — notes
 
 **Repos:** dolmus-takip
 
-Container: 16 px side padding on phone; centered, max 480 px on wide screens. Labels always visible above inputs.
-Behaviour: no owner/driver choice; plate spacing/case normalized; paste and password managers allowed; Show/Hide toggles only the password.
-States: idle; loading ("Giriş yapılıyor…", button disabled, aria-live polite); field error (aria-invalid + aria-describedby, focus first invalid field); auth error ("Plaka veya şifre yanlış.", role=alert, form kept); rate limited (429 message); network/5xx ("Bağlantı kurulamadı. Tekrar dene.").
-Staff variant (/yonetim/giris): title "Ekip girişi", fields "Kullanıcı adı" + "Şifre"; error "Kullanıcı adı veya şifre yanlış."
-Help text shown on both variants (S1.6 AC7).
+Container: centred column, max 480 px; side padding 16 px, 24 px from 640 px. Labels always visible above inputs.
 
-_Implemented in T1.2/T1.3/T1.6 via the shared LoginForm component._
+Behaviour: no owner/driver choice; the server validates and normalises the plate (spacing, case); password managers allowed (autocomplete username / current-password); 'Göster'/'Gizle' toggles only the password; plate field autocapitalize characters, username field none.
+
+States: idle; loading ('Giriş yapılıyor…' on the disabled button, announced politely, no parallel submit); field error from 422 ('Plakayı gir.', 'Plaka biçimi geçersiz.', 'Kullanıcı adını gir.', 'Şifreyi gir.'; red text with alert icon, aria-invalid + aria-describedby, focus moves to the first invalid field); wrong credentials ('Plaka veya şifre yanlış.' / 'Kullanıcı adı veya şifre yanlış.', role=alert error notice, form kept); 429 ('Çok fazla deneme. Lütfen biraz bekleyip tekrar dene.' or 'Sistem şu anda yoğun. Lütfen tekrar dene.'); network failure, unreadable body or 5xx ('Bağlantı kurulamadı. Tekrar dene.'); any other unmapped 4xx falls back to the server's error message.
+
+Success: owner → /sahip, driver → /sofor, staff → /yonetim (full page navigation); stored client drafts of other scopes are cleared.
+
+Staff variant (/yonetim/giris): title 'Ekip girişi', no subtitle, fields 'Kullanıcı adı' + 'Şifre'; ?oturum=bitti shows the warning notice 'Oturumun sona erdi. Yeniden giriş yap.' (used after an admin deactivates or resets their own account).
+
+Both variants show the help text and the privacy-notice link (S1.6 AC7).
+
+_Implemented in the shared LoginForm; texts from VEHICLE_LOGIN_RESULT_MESSAGES, VEHICLE_LOGIN_FIELD_MESSAGES, PLATFORM_LOGIN_RESULT_MESSAGES, PLATFORM_LOGIN_FIELD_MESSAGES and LOGIN_HELP_TEXT in src/lib/messages.ts; plate validation in src/lib/plate.ts (validatePlate, normalizePlate) called by the vehicle-login use case._
 
 ### Şoför günlük kayıt — wireframe
 
 **Repos:** dolmus-takip
 
 ```
-35 ABC 123                    Çıkış
+[35 ABC 123]                [ Çıkış ]
 Günlük kayıt
 
 Çalışılan gün
-[ 14.09.2026                      ]
+[ 14.09.2026                       ]
 14 Eylül 2026
 Kim çalıştı?
-[ Ahmet Yılmaz                  v ]
+[ Ahmet Yılmaz                   v ]
 Başlangıç saati
-[ 08:00                           ]
+[ 08:00                            ]
 Bitiş saati
-[ 17:30                           ]
+[ 17:30                            ]
 [ ] Bitiş ertesi gün
 Süre: 9 saat 30 dakika
 
 Hasılat (TL)
-[ 10.000,00                         ]
+[ 10.000,00                        ]
 Mazot (TL)
-[ 1.500,00                          ]
-[ + Masraf ekle ]
-  Diğer masraf (TL) [ 300,00        ]
-  Açıklama          [ Otopark       ]
+[ 1.500,00                         ]
++------------------------------------+
+| Diğer masraf (TL)                  |
+| [ 300,00                         ] |
+| Açıklama                           |
+| [ Otopark                        ] |
+| [ Masrafı kaldır ]                 |
++------------------------------------+
+(closed: [ + Masraf ekle ])
 
-Şoför payın (%20)        2.000,00 TL
-Teslim edilecek tutar    6.200,00 TL
++------------------------------------+
+| Şoför payın (%20)      2.000,00 TL |
+| Teslim edilecek tutar  6.200,00 TL |
++------------------------------------+
 
-[               Kaydet              ]
+[              Kaydet              ]
+[ Kayıtlarım ]
 ```
 
-_Upper part updated to the implemented order and labels per the product owner's correction; the amount section and the Kaydet button are unchanged. WorkEntryForm (src/app/_components/work-entry-form.tsx) renders under the plate header and the 'Günlük kayıt' heading: 'Çalışılan gün' (native date input prefilled with the server-computed Istanbul date, the formatted date shown below it), 'Kim çalıştı?' (select starting at 'Adını seç'), 'Başlangıç saati', 'Bitiş saati' stacked, a 'Bitiş ertesi gün' checkbox with a live 'Bitiş: <date> <time>' line when checked, and 'Süre: …'._
+_WorkEntryForm (src/app/_components/work-entry-form.tsx) under VehiclePageHeader (plate chip + 'Çıkış') and the 'Günlük kayıt' title: 'Çalışılan gün' (native date input prefilled with the server-computed Istanbul date, formatted date below), 'Kim çalıştı?' (select starting at 'Adını seç'), 'Başlangıç saati', 'Bitiş saati', the 'Bitiş ertesi gün' checkbox (adds 'Bitiş: <date> <time>' when checked) and 'Süre: …'; the other expense opens in a card; the summary is a ds-card status region (#work-summary); 'Kaydet' is the full-width 56 px primary button; 'Kayıtlarım' is a secondary button-link to /sofor/kayitlar._
 
 ### Şoför günlük kayıt — notes
 
 **Repos:** dolmus-takip
 
-Fields: plate fixed; "Çalışılan gün" defaults to today's Istanbul date (editable, formatted date shown below); "Kim çalıştı?" starts at "Adını seç" and lists only the vehicle's active drivers; no free-text name or ID fields.
+Fields: plate fixed; "Çalışılan gün" defaults to today's Istanbul date (editable, formatted date shown below); "Kim çalıştı?" starts at "Adını seç" and lists only the vehicle's selectable drivers; no free-text name or ID fields.
 
 Time: "Başlangıç saati" and "Bitiş saati"; duration computed live ("Süre: 9 saat 30 dakika"); overnight work needs the explicit "Bitiş ertesi gün" checkbox, which shows "Bitiş: <date> <time>"; 0 < duration ≤ 24 h (K3). An end before the start without the checkbox → "Bitiş saati başlangıçtan önce. Ertesi gün bitiyorsa “Bitiş ertesi gün” kutusunu işaretle."
 
-Money: gross and fuel required (explicit 0 allowed, empty → "Tutarı gir. Yoksa 0 yaz."); amounts are text fields with Turkish parsing (thousands dot, comma for kuruş, max 2 decimals, too-large amounts refused); summary shows "—" while inputs are invalid; single other expense + optional note (K6), note max 200 characters, a note without an amount is an amount error; removing a filled expense asks "Masraf kaldırılsın mı?"; negative remainder shown with a clear warning (K5).
+Money: gross and fuel required (explicit 0 allowed, empty → "Tutarı gir. Yoksa 0 yaz."); amounts are text fields with Turkish parsing (thousands dot, comma for kuruş, max 2 decimals, too-large amounts refused); summary shows "—" while inputs are invalid; single other expense + optional note (K6), note max 200 characters, a note without an amount is an amount error; removing a filled expense asks "Masraf kaldırılsın mı?" ("Kaldır" / "Vazgeç"); a negative hand-over shows the warning notice "Giderler hasılatı ve payı aşıyor; teslim edilecek tutar eksi görünür. Tutarları kontrol et." (K5).
 
-Driver list states: loading ("Şoförler yükleniyor…"); empty ("Bu araçta seçilebilir şoför yok. Araç sahibinden şoför eklemesini iste.", picker disabled); list error with "Tekrar dene"; person no longer selectable on save → "Bu kişi artık bu araçta seçilemiyor. Liste yenilendi; adını yeniden seç."
+Driver list states: loading ("Şoförler yükleniyor…" in the picker); empty ("Bu araçta seçilebilir şoför yok. Araç sahibinden şoför eklemesini iste.", picker disabled); list error with "Tekrar dene"; person no longer selectable on save → "Bu kişi artık bu araçta seçilemiyor. Liste yenilendi; adını yeniden seç."
 
-Save states: saving ("Kaydediliyor…"); success after commit only; a double tap sends one request. Known not-sent (offline) → nothing sent, every field kept, "Bağlantı yok. Henüz kaydedilmedi." Unknown result → fields locked, "Kaydın sonucu kontrol ediliyor." + "Bağlantı gelince kendiliğinden tekrar kontrol edilir. Aynı kayıt yalnız bir kez oluşur."; the same request is re-checked automatically on page open and when the connection returns, and manually with "Sonucu şimdi kontrol et" (pressed offline → "Bağlantı yok. Sonuç bağlantı gelince kontrol edilecek."). Session ended → "Oturumun sona erdi. Yeniden giriş yap." with a "Yeniden giriş yap" link; the pending entry resolves after logging in to the same vehicle. Conflict with another attempt → "Bu kayıt başka bir denemeyle çakıştı. Bilgileri kontrol edip yeniden kaydet."; validation error under the field.
+Save states: saving ("Kaydediliyor…"); success after commit only; a double tap sends one request. Known not-sent (offline) → nothing sent, every field kept, "Bağlantı yok. Henüz kaydedilmedi." Unknown result → fields locked, warning notice "Kaydın sonucu kontrol ediliyor." + "Bağlantı gelince kendiliğinden tekrar kontrol edilir. Aynı kayıt yalnız bir kez oluşur."; the same request is re-checked automatically on page open and when the connection returns, and manually with "Sonucu şimdi kontrol et" (pressed offline → "Bağlantı yok. Sonuç bağlantı gelince kontrol edilecek."). Session ended → "Oturumun sona erdi. Yeniden giriş yap." with a "Yeniden giriş yap" link; the pending entry resolves after logging in to the same vehicle. Conflict with another attempt → "Bu kayıt başka bir denemeyle çakıştı. Bilgileri kontrol edip yeniden kaydet."; validation error under the field.
 
 Draft + request_id persisted in localStorage for 24 h (F6); no offline queue (K7).
 
-_Updated to the implemented texts and states per the product owner's correction. Texts from WORK_ENTRY_MESSAGES and COMMON_SCREEN_MESSAGES in src/lib/messages.ts; time rules in evaluateWorkTime (src/lib/work-time.ts); amount parsing in parseTlAmount (src/lib/money.ts); unknown-result handling in WorkEntryForm (readClientState, canResolveUnknown, 'online' event, synchronous in-flight guard; after an attempt that may have arrived, 401/403/404 keep the form locked and only 422 and 409 REQUEST_ID_REUSED release it with a new requestId). Owner and staff forms use their own empty-list texts pointing to Şoförlerim / Şoförler._
+_Texts from WORK_ENTRY_MESSAGES and COMMON_SCREEN_MESSAGES in src/lib/messages.ts; time rules in evaluateWorkTime (src/lib/work-time.ts); amount parsing in parseTlAmount (src/lib/money.ts); 24 h TTL in CLIENT_STATE_TTL_MS (src/lib/client-state.ts); unknown-result handling in WorkEntryForm (readClientState on mount, canResolveUnknown, 'online' event, synchronous in-flight guard; after an attempt that may have arrived, 401/403/404 keep the form locked and only 422 and 409 REQUEST_ID_REUSED release it with a new requestId). Owner and staff forms use their own empty-list texts pointing to Şoförlerim / Şoförler._
 
 ### Kayıt sonucu — wireframe
 
@@ -212,108 +177,226 @@ Kaydedildi
 Ahmet Yılmaz · 35 ABC 123
 14 Eylül 2026 · 08:00–17:30
 
-Teslim edilecek tutar    6.200,00 TL
-Henüz doğrulanmadı
+Teslim edilecek tutar     6.200,00 TL
+‹◷ Henüz doğrulanmadı›
 Mal sahibi parayı aldığında
 burada görebileceksin.
 
 [ Yenile ]
 Kaydı aç
-Başka bir çalışma kaydı gir
+[ Başka bir çalışma kaydı gir ]
 
---- "Kaydı aç" → entry detail and edit page ---
-(driver: /sofor/kayitlar/:id — "Kayıt detayı", current values,
- delivery status with its own "Yenile", "Kaydı düzenle" only for
- today's unconfirmed entry)
+--- after "Yenile", once confirmed ---
+Teslim edilecek tutar     6.200,00 TL
+‹✓ Teslim doğrulandı›
+Alınan tutar              6.000,00 TL
+Doğrulama zamanı
+             14 Eylül 2026 · 18:05
+Sahip adına platform desteği
+(only when staff confirmed; no username)
+
+--- "Kaydı aç" → /sofor/kayitlar/:id ---
+(see "Şoför kayıtları — wireframe")
 ```
 
-_Per the product owner's correction the 'Kaydı aç' link is added between 'Yenile' and 'Başka bir çalışma kaydı gir' (workEntryDetailHref in WorkEntryForm), and the entry's own page is accepted as the detail + edit page (WorkEntryEditForm: 'Kayıt detayı', 'Güncel kayıt', 'Sürüm N', 'Kaydı düzenle' only for today's pending entry; delivery status through WorkEntryDeliveryStatus with its own 'Yenile'). The rest of the result matches the approved layout: 'Kaydedildi' (focused after save), '<name> · <plate>', '<date> · <HH:MM–HH:MM>' ('(ertesi gün)' when the end falls on the next Istanbul day), 'Teslim edilecek tutar' (owner kind: 'Giderlerden sonra kalan'), status and the driver-only hint._
+_WorkEntryForm saved view: 'Kaydedildi' (success-coloured title, focused after save), '<name> · <plate>', '<date> · <HH:MM–HH:MM>' ('(ertesi gün)' when the end falls on the next Istanbul day), then WorkEntryDeliveryStatus: 'Teslim edilecek tutar' (owner kind: 'Giderlerden sonra kalan' with ‹– Onay gerekmiyor›), the status badge (status-badge.ts), the driver-only pending hint and, for a confirmed entry, 'Alınan tutar' and 'Doğrulama zamanı' on separate lines plus the support trace. 'Yenile' and 'Başka bir çalışma kaydı gir' are secondary buttons, 'Kaydı aç' a text link (workEntryDetailHref)._
 
 ### Kayıt sonucu — notes
 
 **Repos:** dolmus-takip
 
-Pending: "Henüz doğrulanmadı". Confirmed: "Teslim doğrulandı" + received amount + confirmation time; short delivery shows expected 6.200 TL and verified 6.000 TL together.
+Pending: ‹Henüz doğrulanmadı›. Confirmed: ‹Teslim doğrulandı› + received amount + confirmation time; short delivery shows expected 6.200 TL and verified 6.000 TL together.
 
-Refresh on open and via "Yenile"; no background polling. New entry link hidden while a result is unknown.
+Refresh: the saved result and the driver detail page read the entry once on open and again only via "Yenile" (one GET per press); no background polling. "Başka bir çalışma kaydı gir" exists only in the saved view, so it is never offered while a result is unknown.
 
 Driver history scope: entries of the selected person on the same vehicle; unconfirmed edits only on the work day (K1). No "Kayıtlarım" privacy promise.
 
-The driver list is titled **Araçtaki kayıtlar** in navigation, page metadata and heading. After a person is selected, **Yenile** re-reads that person's current visible records (one request per press; no polling).
+Open code change (recorded 2026-09-25): the driver's entry list is still titled "Kayıtlarım" (button-link on /sofor, page title, heading and the detail page's back link) and has no "Yenile" control. It must open under a non-personal name (e.g. "Araçtaki kayıtlar") and gain a "Yenile" button.
 
-_Implemented presentation: the post-save result and the driver detail page have 'Yenile' (one GET per press, no polling); 'Başka bir çalışma kaydı gir' is hidden while a result is unknown; confirmed entries show 'Teslim doğrulandı' with 'Teslim edilecek tutar' and 'Alınan tutar' on separate lines and 'Doğrulama zamanı' through WorkEntryDeliveryStatus. DriverEntriesList (src/app/_components/driver-entries-list.tsx) loads selectable people on open, then reads records on person change and through 'Yenile'; its initial guidance explains the required person choice._
+_The open change is the committed design's recorded decision ('Kayıtlarım adıyla bireysel gizlilik güvencesi verilmez.') and is still not implemented: WORK_ENTRY_MESSAGES.listTitle and listLink are 'Kayıtlarım' (src/lib/messages.ts), the /sofor/kayitlar page title is 'Kayıtlarım — Dolmuş Takip', /sofor/kayitlar/:id links back with '← Kayıtlarım', and DriverEntriesList loads on open and on person change only, with no 'Yenile'. The rest matches the code: WorkEntryDeliveryStatus renders expected, received and confirmation time on separate lines._
+
+### Şoför kayıtları — wireframe
+
+**Repos:** dolmus-takip
+
+```
+--- /sofor/kayitlar ---
+[35 ABC 123]                [ Çıkış ]
+← Günlük kayıt
+Kayıtlarım
+
+Kimin kayıtları?
+[ Adını seç                      v ]
+
++------------------------------------+
+| 14 Eylül 2026                      |
+| 08:00 – 17:30 · 9 saat 30 dakika   |
+| Teslim edilecek tutar: 6.200,00 TL |
+| ‹◷ Henüz doğrulanmadı›             |
++------------------------------------+
+(the whole card opens the entry)
+[ Daha fazla göster ]
+
+--- /sofor/kayitlar/:id ---
+[35 ABC 123]                [ Çıkış ]
+← Kayıtlarım
+Kayıt detayı
++------------------------------------+
+| Kayıt türü          Şoför çalıştı  |
+| Çalışan              Ahmet Yılmaz  |
+| Çalışılan gün       14 Eylül 2026  |
+| Saat                 08:00 – 17:30 |
+| Süre             9 saat 30 dakika  |
+| Hasılat              10.000,00 TL  |
+| Mazot                 1.500,00 TL  |
+| Diğer masraf (Otopark)  300,00 TL  |
+| Şoför payı            2.000,00 TL  |
+| Teslim edilecek tutar 6.200,00 TL  |
+| ‹◷ Henüz doğrulanmadı›             |
+| Mal sahibi parayı aldığında        |
+| burada görebileceksin.             |
+| Sürüm 1                            |
++------------------------------------+
+[ Yenile ]
+
+Kaydı düzenle
+(today's pending entry only: the daily
+ fields, live summary and
+ [      Değişiklikleri kaydet      ])
+otherwise: Şoför olarak yalnız bugünün
+henüz doğrulanmamış kaydını
+düzenleyebilirsin.
+```
+
+_Added: the driver's list and detail pages had no wireframe of their own. /sofor/kayitlar renders VehiclePageHeader, the '← Günlük kayıt' back link, the 'Kayıtlarım' title and DriverEntriesList; each row is a ds-card-link (no separate 'Aç' button; WORK_ENTRY_MESSAGES.listOpen is unused). /sofor/kayitlar/:id renders '← Kayıtlarım', 'Kayıt detayı' and WorkEntryEditForm in driver mode (EntryDetail card with WorkEntryDeliveryStatus, 'Yenile'; the edit form is shown directly with the 'Kaydı düzenle' heading when canEditEntry allows)._
+
+### Şoför kayıtları — notes
+
+**Repos:** dolmus-takip
+
+List: the picker lists the vehicle's selectable drivers; choosing one loads that person's visible entries newest day first, "Daha fazla göster" appends the next page, going back to "Adını seç" clears the list. Each card shows day, time range · duration, "Teslim edilecek tutar: …" and the badge (‹Henüz doğrulanmadı› / ‹Teslim doğrulandı› / ‹Onay gerekmiyor›).
+
+List states: driver list loading ("Şoförler yükleniyor…" in the picker), no selectable driver ("Bu araçta seçilebilir şoför yok. Araç sahibinden şoför eklemesini iste."), driver-list error with "Tekrar dene"; entries loading ("Kayıtlar yükleniyor…"), error with "Tekrar dene", empty ("Bu kişi için görebileceğin kayıt yok.") only after a successful empty response. Each request aborts the previous one, so a stale response never overwrites the list; nothing is written to browser storage.
+
+Detail: values read on the server (unknown, other-vehicle or K1-invisible entry → 404). "Yenile" reads the entry once per press, no automatic retry, an older version never replaces a newer one; failure keeps the last state with "Güncel kayıt okunamadı. Tekrar dene." or, on 401, "Oturumun sona erdi. Yeniden giriş yap." + "Yeniden giriş yap". The edit form opens only for today's pending entry; otherwise the read-only note above, or "Bu kayıt onaylanmış; buradan düzenlenemez." for a confirmed entry. No confirm, correct or history control.
+
+_DriverEntriesList reads GET /api/v1/drivers and GET /api/v1/work-entries?workerPersonId= (ordered by work date, newest first, in src/server/usecases/work-entries/queries.ts); WorkEntryEditForm.refreshDriverStatus and readOnlyNote; texts from WORK_ENTRY_MESSAGES and ERROR_CODE_MESSAGES.ENTRY_CONFIRMED._
 
 ### Sahip çalışma kaydı — wireframe
 
 **Repos:** dolmus-takip
 
 ```
-35 ABC 123
+[35 ABC 123]                [ Çıkış ]
+← Özet
 Çalışma kaydı
 
-[ Kendim çalıştım ]  [ Şoför adına ]
-Çalışan: Görkem · Mal sahibi
+Kayıt türü
+[ Kendim çalıştım | Şoför adına ]
+Çalışan: Görkem Kaya · Mal sahibi
 
-Tarih, başlangıç, bitiş, hasılat,
-mazot ve masraf: günlük formla aynı
+Çalışılan gün, Başlangıç saati, Bitiş
+saati, Hasılat (TL), Mazot (TL) and
+[ + Masraf ekle ]: as in the daily form
 
-Şoför payı                  0,00 TL
-Giderlerden sonra kalan 8.200,00 TL
-Kendi çalışmanda şoför payı ayrılmaz.
++------------------------------------+
+| Şoför payı                 0,00 TL |
+| Giderlerden sonra kalan 8.200,00 TL|
+| Kendi çalışmanda şoför payı        |
+| ayrılmaz.                          |
++------------------------------------+
+[              Kaydet              ]
 
-[               Kaydet              ]
+--- "Şoför adına" ---
+Kim çalıştı?
+[ Şoförü seç                     v ]
++------------------------------------+
+| Şoför payı (%20)       2.000,00 TL |
+| Teslim edilecek tutar  6.200,00 TL |
++------------------------------------+
+
+--- staff: /yonetim/araclar/:id/kayit/yeni ---
+dogukan · Yönetici           [ Çıkış ]
+(sticky support band)
+← Destek
+Çalışma kaydı
+(‹! Araç veya işletme pasif; …› → form locked)
+Kayıt türü
+[ Sahip çalıştı | Şoför adına ]
+(owner kind note: Sahibin çalışmasında
+ şoför payı ayrılmaz.)
 ```
 
-_Segmented choice sets work_kind._
+_Segmented control (ds-seg, aria-pressed) sets the work kind; nothing is preselected and the summary card appears only after a kind is chosen. The owner kind shows 'Çalışan: <owner> · Mal sahibi' and no person picker; the driver kind shows 'Kim çalıştı?' with the 'Şoförü seç' placeholder._
 
 ### Sahip çalışma kaydı — notes
 
 **Repos:** dolmus-takip
 
-"Kendim çalıştım" shows the owner's person; share 0; result "Kaydedildi — onay gerekmiyor"; no received-amount field; later edits via "Değişiklikleri kaydet" without a confirmation.
-"Şoför adına" opens the active person picker and applies 20%; the vehicle owner is never offered as a driver.
-States as in the daily form (saving, unknown result, validation, session expired).
+"Kendim çalıştım" ("Sahip çalıştı" in staff mode) shows the owner's person; share 0; the saved result shows "Kaydedildi", "Giderlerden sonra kalan" and ‹Onay gerekmiyor›; no received-amount field; later edits via "Kaydı düzenle" → "Değişiklikleri kaydet" without a confirmation.
 
-_ARCHITECTURE §3.3 kind rules._
+"Şoför adına" opens the active-driver picker and applies 20%; the vehicle owner is never offered as a driver; switching kind clears the chosen person; no kind chosen → "Kayıt türünü seç."; empty picker → "Bu araçta seçilebilir şoför yok. Şoförlerim ekranından şoför ekle." (staff: "… Şoförler ekranından şoför ekle.").
+
+States as in the daily form (saving, unknown result, validation, session expired). Staff: an inactive vehicle or business locks the whole form under the inactive-target notice; requests carry X-Target-Vehicle.
+
+_Kind rules: driver kind applies share_bps 2000; owner kind 0 and status not_required (src/server/usecases/work-entries). Owner-mode texts from WORK_ENTRY_MESSAGES (ownerWorked, staffOwnerWorked, ownerPersonEmpty, staffPersonEmpty, workTypeInvalid)._
 
 ### Sahip özeti — wireframe
 
 **Repos:** dolmus-takip
 
 ```
-35 ABC 123 · Görkem
-[ Özet ]  [ Raporlar ]  [ Şoförlerim ]
+[35 ABC 123] · Görkem Kaya  [ Çıkış ]
+  Özet   |  Raporlar  |  Şoförlerim
+ ======
+[       + Çalışma kaydı gir        ]
 
-[ + Çalışma kaydı gir ]
-Dönem [ Bu ay                     v ]
+Dönem
+[ Bu ay                          v ]
+[ ← Önceki ]         [ Sonraki → ]
+
 1–30 Eylül 2026
-
-Hasılat                 20.000,00 TL
-Mazot                    3.000,00 TL
-Diğer masraf               600,00 TL
-Şoför payı               2.000,00 TL
-Hesaplanan kalan        14.400,00 TL
-
++------------------------------------+
+| Hasılat               20.000,00 TL |
+| Mazot                  3.000,00 TL |
+| Diğer masraf             600,00 TL |
+| Şoför payı             2.000,00 TL |
+| Hesaplanan kalan      14.400,00 TL |
++------------------------------------+
 Teslim alınan (onaylı)    6.000,00 TL
 Yalnız doğruladığın şoför teslimleri
 
 Henüz doğrulanmayan kayıtlar
-Bu dönemde bekleyen kayıt yok.
+(1–30 Eylül 2026)
++------------------------------------+
+| Ahmet Yılmaz                       |
+| 14 Eylül 2026 · 08:00–17:30        |
+| Teslim edilecek tutar: 6.200,00 TL |
+| ‹◷ Henüz doğrulanmadı›             |
+| [ Kaydı aç ]                       |
++------------------------------------+
+(or: Bu dönemde bekleyen kayıt yok.)
 ```
 
-_Desktop ≥768 px may use two columns._
+_src/app/sahip/page.tsx: VehiclePageHeader with ownerName, a visually hidden 'Özet' h1, the 'Sahip bağlantıları' nav as ds-tabs ('Özet' aria-current), the '+ Çalışma kaydı gir' primary button-link and OwnerSummary; totals in the ds-sum panel. The page renders inside VehiclePageShell (side menu from 1024 px, bottom bar below); the content stays one column (max 560 px), and two-column summary cards from 768 px are planned in the separate tablet/desktop task (see Responsive breakpoints)._
 
 ### Sahip özeti — notes
 
 **Repos:** dolmus-takip
 
-Period default "Bu ay"; week/month/year + previous/next; date range always visible; all figures belong to the same period.
-Pending list rows: person, date/times, expected hand-over, "Kaydı aç"; never labelled "Borçlu/Ödenmedi".
-Navigation: three icon-and-text destinations stay visible in the phone bottom bar (left menu on desktop); logout is a labelled secondary action.
-States: loading ("Kayıtlar yükleniyor…", no 0 amounts), truly empty ("Bu dönemde kayıt yok."), report failed ("Rapor yüklenemedi. Tekrar dene."), inactive/unauthorized.
-Scope: only the logged-in vehicle (K2).
+Period: "Dönem" select (Bu hafta / Bu ay / Bu yıl, "Bu ay" on open) plus "← Önceki" / "Sonraki →" moving one period with the server's bounds; the range text is the section heading; all figures belong to that period.
 
-_Current /sahip is an honest placeholder with plate + logout (M1 decision)._
+Totals: Hasılat, Mazot, Diğer masraf, Şoför payı, Hesaplanan kalan; then "Teslim alınan (onaylı)" with "Yalnız doğruladığın şoför teslimleri".
+
+Pending list "Henüz doğrulanmayan kayıtlar (<range>)": the period's pending entries as cards (person, date · time range, expected hand-over, badge, "Kaydı aç"), "Daha fazla göster"; never labelled "Borçlu" or "Ödenmedi"; "Bu dönemde bekleyen kayıt yok." when none; a failed next page keeps the loaded cards and turns the button into "Tekrar dene"; a pending-list failure keeps the loaded totals.
+
+Navigation: three tabs fit phone width; "Çıkış" is a labelled secondary button.
+
+States: loading ("Kayıtlar yükleniyor…", no amounts), truly empty ("Bu dönemde kayıt yok."), report failed ("Rapor yüklenemedi. Tekrar dene." + "Tekrar dene"), session ended ("Oturumun sona erdi. Yeniden giriş yap." + "Giriş sayfasına git"); amounts are re-read on every visit, including a return from the back/forward cache.
+
+Scope: only the logged-in vehicle (K2). Staff see the same component on /yonetim/araclar/:id/ozet (requests carry X-Target-Vehicle, "Kaydı aç" goes to the staff entry page, the login link to /yonetim/giris).
+
+_OwnerSummary reads GET /api/v1/reports/summary and mounts the pending list (GET /api/v1/work-entries?period&date&status=pending) keyed by period and server start date; each request has its own AbortController; nothing is kept in browser storage. Texts: REPORT_MESSAGES.summary and COMMON_SCREEN_MESSAGES._
 
 ### Kayıt detayı ve teslim onayı — wireframe
 
@@ -321,159 +404,228 @@ _Current /sahip is an honest placeholder with plate + logout (M1 decision)._
 
 ```
 --- owner: /sahip/kayitlar/:id (pending) ---
-35 ABC 123                    Çıkış
+[35 ABC 123]                [ Çıkış ]
 ← Özet
 Kayıt detayı
 
 Ahmet Yılmaz · 35 ABC 123
 14 Eylül 2026 · 08:00–17:30
-Henüz doğrulanmadı
-
-Hasılat                 10.000,00 TL
-Mazot                    1.500,00 TL
-Diğer masraf (Otopark)     300,00 TL
-Şoför payı               2.000,00 TL
-Beklenen teslim          6.200,00 TL
-
+‹◷ Henüz doğrulanmadı›
++------------------------------------+
+| Hasılat               10.000,00 TL |
+| Mazot                  1.500,00 TL |
+| Diğer masraf (Otopark)   300,00 TL |
+| Şoför payı             2.000,00 TL |
+| Beklenen teslim        6.200,00 TL |
++------------------------------------+
 Aldığım tutar (TL)
-[ 6.000,00                          ]
+[ 6.000,00                         ]
 Beklenenden 200,00 TL az.
-
-[ Parayı aldım, tutar doğru          ]
+[    Parayı aldım, tutar doğru     ]
 Kaydı düzenle
-
 Geçmişi gör
 
 --- after confirmation ---
-Teslim doğrulandı
-... amounts as above ...
-Alınan tutar             6.000,00 TL
-Doğrulama zamanı   14 Eylül 2026 · 18:05
-Sahip adına platform desteği · destek.ayse   (only if staff confirmed)
+‹✓ Teslim doğrulandı›
+(amount card as above)
++------------------------------------+
+| Alınan tutar           6.000,00 TL |
+| Doğrulama zamanı                   |
+|              14 Eylül 2026 · 18:05 |
+| Sahip adına platform desteği ·     |
+| destek.ayse  (only if staff did it)|
++------------------------------------+
 Kaydı düzenle
-
 Geçmişi gör
 
 --- "Kaydı düzenle" on a confirmed entry ---
 Onaylanmış kaydı düzelt
-Günlük form alanları: düzenlenebilir
-Yeni beklenen teslim     6.200,00 TL
-Aldığım tutar (TL) [ 6.000,00        ]
-[         Düzelt ve onayla           ]
-Vazgeç
-
-Geçmişi gör
+(daily fields with the server's values)
++------------------------------------+
+| Şoför payı (%20)       2.000,00 TL |
+| Yeni beklenen teslim   6.200,00 TL |
++------------------------------------+
+Aldığım tutar (TL)
+[ 6.000,00                         ]
+Beklenenden 200,00 TL az.
+[         Düzelt ve onayla         ]
+[ Vazgeç ]
 
 --- staff: /yonetim/araclar/:id/kayitlar/:entryId ---
-destek.ayse · Destek               Çıkış
-Destek: Görkem işletmesi
-Araç: 35 ABC 123 · Sahip: Görkem
-İşlemi yapan: destek.ayse (Destek)
-[ Hedefi değiştir ]
+destek.ayse · Destek         [ Çıkış ]
++------------------------------------+
+| Destek: Görkem işletmesi           |
+| Araç: 35 ABC 123 · Sahip: Görkem   |
+| İşlemi yapan: destek.ayse (Destek) |
+| [ Hedefi değiştir ]                |
++------------------------------------+
 ← Destek
 Kayıt detayı
-
-Güncel kayıt · Sürüm 1
-Kayıt türü / Çalışan / Çalışılan gün / Saat /
-Süre / Hasılat / Mazot / Diğer masraf /
-Şoför payı / Teslim edilecek tutar
-Henüz doğrulanmadı
-
-Sahip adına alınan tutar (TL)
-[ 6.000,00                          ]
++------------------------------------+
+| Kayıt türü          Şoför çalıştı  |
+| Çalışan / Çalışılan gün / Saat /   |
+| Süre / Hasılat / Mazot / (Diğer    |
+| masraf) / Şoför payı               |
+| Teslim edilecek tutar  6.200,00 TL |
+| ‹◷ Henüz doğrulanmadı›             |
+| Sürüm 1                            |
++------------------------------------+
+Sahip adına alınan tutar
+[ 6.000,00                         ]
 Beklenenden 200,00 TL az.
-[ Sahip adına teslimi onayla         ]
-  after confirmation:
-  Teslim doğrulandı · Alınan tutar · Doğrulama zamanı
-  Sahip adına platform desteği · destek.ayse
-  Kaydı düzenle → correction form with
-  "Sahip adına alınan tutar" and [ Düzelt ve onayla ]
-
+[    Sahip adına teslimi onayla    ]
+Kaydı düzenle
+(edit form open: daily fields, live
+ summary, [ Değişiklikleri kaydet ])
 Geçmişi gör
+after confirmation: ‹✓ Onaylandı› in the
+card, then Alınan tutar, Doğrulama
+zamanı and "Sahip adına platform
+desteği · destek.ayse"; "Kaydı düzenle"
+opens the correction form with "Sahip
+adına alınan tutar" and
+[ Düzelt ve onayla ]
 
---- "Geçmişi gör": /sahip/kayitlar/:id/gecmis (staff: .../gecmis) ---
-35 ABC 123                    Çıkış
+--- "Geçmişi gör": /sahip/kayitlar/:id/gecmis
+    (staff: …/kayitlar/:entryId/gecmis) ---
+[35 ABC 123]                [ Çıkış ]
 ← Kayıt detayı
 Kayıt geçmişi
-
-Güncel kayıt
-Çalışan              Ahmet Yılmaz
-Çalışılan gün        14 Eylül 2026
-Saat                 08:00–17:30
-Hasılat / Mazot / Diğer masraf / Şoför payı
-Teslim edilecek tutar    6.200,00 TL
-Alınan tutar             6.000,00 TL
-Onaylandı
-Sürüm 2
-
++------------------------------------+
+| Güncel kayıt                       |
+| Çalışan              Ahmet Yılmaz  |
+| Çalışılan gün       14 Eylül 2026  |
+| Saat                  08:00–17:30  |
+| Süre / Hasılat / Mazot / (Diğer    |
+| masraf) / Şoför payı               |
+| Teslim edilecek tutar  6.200,00 TL |
+| Alınan tutar           6.000,00 TL |
+| ‹✓ Onaylandı›                      |
+| Sürüm 2                            |
++------------------------------------+
 Değişiklikler
-Kayıt oluşturuldu
-Sürüm 1 · 14 Eylül 2026 · 17:40
-Şoför oturumu · 35 ABC 123
-Teslim doğrulandı          Güncel
-Sürüm 1 · 14 Eylül 2026 · 18:05
-Sahip adına platform desteği · destek.ayse
-destek.ayse · Destek · Sahip adına Görkem
-Alınan tutar: 6.000,00 TL
++------------------------------------+
+| Kayıt oluşturuldu                  |
+| Sürüm 1 · 14 Eylül 2026 · 17:40    |
+| Şoför oturumu · 35 ABC 123         |
++------------------------------------+
+| Teslim doğrulandı       ‹✓ Güncel› |
+| Sürüm 2 · 14 Eylül 2026 · 18:05    |
+| destek.ayse · Destek               |
+| Sahip adına Görkem Kaya            |
+| Sahip adına platform desteği ·     |
+| destek.ayse                        |
+| Alınan tutar: 6.000,00 TL          |
++------------------------------------+
 ```
 
-_Updated to the implemented owner and staff views per the product owner's correction. Owner page (src/app/sahip/kayitlar/[id]/page.tsx): back link WORK_ENTRY_MESSAGES.backToOwner '← Özet', h1 'Kayıt detayı', OwnerEntrySummary, WorkEntryConfirmPanel, WorkEntryCorrectForm ('Onaylanmış kaydı düzelt', no '<person> · <plate>' line of its own) and WORK_ENTRY_MESSAGES.historyLink 'Geçmişi gör' at the bottom of the page in every state. Staff page (src/app/yonetim/araclar/[id]/kayitlar/[entryId]/page.tsx): pinned SupportTargetHeader, '← Destek', 'Kayıt detayı', the 'Güncel kayıt' list with 'Sürüm N', and the confirm/correct components in on-behalf mode (receivedLabelOnBehalf 'Sahip adına alınan tutar', confirmButtonOnBehalf 'Sahip adına teslimi onayla'); requests carry X-Target-Vehicle and an inactive target locks them. WORK_ENTRY_MESSAGES.supportTrace appears under 'Doğrulama zamanı' for a staff confirmation. History page: WorkEntryHistory (current summary + chronological rows; actor via formatHistoryActor, on-behalf via formatHistoryOnBehalf, trace via formatHistorySupportTrace), read-only with no totals._
+_Owner page (src/app/sahip/kayitlar/[id]/page.tsx): '← Özet', 'Kayıt detayı', WorkEntryEditForm in owner mode = OwnerEntrySummary (section-title '<person> · <plate>', date · range, badge, amount card ending with 'Beklenen teslim' or 'Giderlerden sonra kalan'), WorkEntryConfirmPanel, then a 'Kaydı düzenle' text button (edit form for an unconfirmed entry, WorkEntryCorrectForm for a confirmed driver entry); 'Geçmişi gör' link at the bottom in every state. Staff page: TeamPageHeader, sticky SupportTargetHeader, '← Destek', the EntryDetail 'Güncel kayıt' card with 'Sürüm N', the confirm/correct components in on-behalf mode (labels without '(TL)'), and the edit form shown directly for an unconfirmed entry. History page: WorkEntryHistory; each row shows title (+ ‹Güncel› on the current confirmation), 'Sürüm N · <Istanbul time>', the actor, the on-behalf line, the support trace (staff confirmations) and 'Alınan tutar: …'; a confirmation raises the entry version, so its row carries the new version._
 
 ### Kayıt detayı ve teslim onayı — notes
 
 **Repos:** dolmus-takip
 
-First confirmation: received field may be prefilled with expected (prefill is not confirmation); received ≥ 0 and explicit.
+First confirmation: the received field is prefilled with the expected amount until the user types (prefill is not confirmation); received ≥ 0 and explicit; a negative expected hand-over leaves the field empty with the negative-remainder warning.
 
-After confirmation: "Teslim doğrulandı", received amount and time. Staff confirmation on behalf of the owner shows "Sahip adına platform desteği · <username>" (the staff member's platform username) to the owner and staff, and "Sahip adına platform desteği" without the username to the driver. An owner's own confirmation shows no separate actor line on the detail page; the kayıt geçmişi shows it as "Sahip oturumu · <plate>". Driver cannot confirm or edit a confirmed entry.
+After confirmation: "Teslim doğrulandı", received amount and time. A staff confirmation on behalf of the owner shows "Sahip adına platform desteği · <username>" to the owner and staff, and "Sahip adına platform desteği" without the username to the driver. An owner's own confirmation shows no separate actor line on the detail page; the history shows it as "Sahip oturumu · <plate>". The driver cannot confirm or edit a confirmed entry.
 
-Correct-and-confirm is one operation; received amount is not auto-synced to new expected; person/date change moves the entry to the new period; driver↔owner kind change closed (K4, 422).
+Correct-and-confirm is one operation; the received amount is not auto-synced to the new expected amount; person/date change moves the entry to the new period; driver↔owner kind change closed (K4, 422 "Kayıt türü sonradan değiştirilemez."). "Vazgeç" with unsaved values asks "Değişiklikler silinsin mi?" ("Sil ve kapat" / "Düzeltmeye dön").
 
-Unconfirmed edit: "Değişiklikleri kaydet" (does not claim cash received).
+Unconfirmed edit: "Değişiklikleri kaydet" (does not claim cash received); success "Değişiklikler kaydedildi".
 
-States: saving, success ("Kayıt düzeltildi ve onaylandı."), conflict 409 ("Bu kayıt değişmiş. Güncel halini açıp tekrar kontrol et."), validation, unknown result, unauthorized.
+States: saving ("Onaylanıyor…", "Düzeltiliyor…", "Kaydediliyor…"), success ("Kayıt düzeltildi ve onaylandı."), conflict 409 ("Bu kayıt değişmiş. Güncel halini açıp tekrar kontrol et." with "Güncel değerleri yükle" / "Benim değerlerimle devam et"), validation, unknown result (fields locked; "Kaydın sonucu kontrol ediliyor." + "Sonucu şimdi kontrol et", or the edit/correction unknown-result texts; the frozen body is re-sent with the same requestId, also after a reload), unauthorized.
 
-_Corrected to the implemented trace per the product owner's correction. WorkEntryConfirmationView (src/server/usecases/work-entries/queries.ts) carries actor { kind platform_user, username } for owner and staff sessions and only { kind } for driver sessions; WorkEntryConfirmPanel prints WORK_ENTRY_MESSAGES.supportTrace only when a username is present, WorkEntryDeliveryStatus prints supportTraceAnonymous for the driver; WorkEntryHistory adds the trace to staff confirmation rows next to '<username> · Yönetici|Destek' and 'Sahip adına <owner name>', and shows an owner confirmation as 'Sahip oturumu · <plate>'. The remaining notes match the code (prefill is not confirmation, received ≥ 0 and explicit, canonical F7 conflict text)._
+_WorkEntryConfirmationView (src/server/usecases/work-entries/queries.ts) carries actor { kind platform_user, username } for owner and staff sessions and only { kind } for driver sessions; WorkEntryConfirmPanel prints WORK_ENTRY_MESSAGES.supportTrace only when a username is present; WorkEntryDeliveryStatus prints supportTraceAnonymous for the driver; WorkEntryHistory adds the trace to staff confirmation rows next to '<username> · Yönetici|Destek' and 'Sahip adına <owner name>', and shows an owner confirmation as 'Sahip oturumu · <plate>'._
 
 ### Raporlar — wireframe
 
 **Repos:** dolmus-takip
 
 ```
-35 ABC 123 · Raporlar
-[ Bu hafta ] [ Bu ay ] [ Bu yıl ]
-<           Eylül 2026            >
+[35 ABC 123]                [ Çıkış ]
+← Özet
+Raporlar
+
+[ Bu hafta | Bu ay* | Bu yıl ]
+[ ← Önceki ]         [ Sonraki → ]
+
 1–30 Eylül 2026
+Hesaplanan kalan       14.400,00 TL
+Girilen masraflar ve şoför payı
+düşüldükten sonra kalan tutar.
+Teslim alınan (onaylı)  6.000,00 TL
+Yalnız onaylanmış şoför teslimlerinin
+toplamı.
+Bu tutarlar dönemin tamamındaki araç
+toplamıdır; günlük kayıt
+süzgeçlerinden etkilenmez.
++------------------------------------+
+| Hesap dökümünü gör               v |
++------------------------------------+
+(open: Hasılat, Mazot, Diğer masraf,
+ Şoför payı, Toplam süre, Çalışılan
+ gün, Kayıt sayısı)
 
-Hesaplanan kalan        14.400,00 TL
-Teslim alınan (onaylı)    6.000,00 TL
-Hesap dökümünü gör
+  Kişiler  |  Gün gün
+ =========
++------------------------------------+
+| Ahmet Yılmaz                       |
+| 9 saat 30 dakika · 1 gün ·         |
+| 1 çalışma                          |
+| Hasılat 10.000,00 TL ·             |
+| Pay 2.000,00 TL                    |
+| [ Ayrıntıyı gör ]                  |
++------------------------------------+
+| Görkem Kaya  Mal sahibi            |
+| 8 saat · 1 gün · 1 çalışma         |
+| Hasılat 10.000,00 TL · Pay 0,00 TL |
+| [ Ayrıntıyı gör ]                  |
++------------------------------------+
 
-[ Kişiler ] [ Gün gün ]
+--- "Ayrıntıyı gör" ---
+[ ← Kişilere dön ]
 Ahmet Yılmaz
 9 saat 30 dakika · 1 gün · 1 çalışma
-Hasılat 10.000 TL · Pay 2.000 TL
-[ Ayrıntıyı gör ]
+Hasılat / Mazot / Diğer masraf / Pay /
+Hesaplanan kalan
+Kayıtlar
+(card: date, time range · duration,
+ Hasılat … · Pay …, Hesaplanan kalan: …,
+ badge, [ Kaydı aç ])
+[ Daha fazla göster ]
 
-Görkem · Mal sahibi
-9 saat 30 dakika · 1 gün · 1 çalışma
-Hasılat 10.000 TL · Pay 0 TL
-[ Ayrıntıyı gör ]
+--- "Gün gün" ---
+Günlük kayıtları filtrele
+Kişi
+[ Tüm kişiler                    v ]
+Teslim durumu
+[ Tüm durumlar                   v ]
+(card: date, person, time range,
+ Hasılat: …, Teslim edilecek tutar: …,
+ Teslim alınan: … (confirmed only),
+ badge, [ Kaydı aç ])
+[ Daha fazla göster ]
 ```
 
-_Desktop may render the same data as a table; no horizontal scroll on phone._
+_'*' marks the selected segment (aria-pressed). VehiclePeriodReport (src/app/_components/vehicle-period-report.tsx) renders the ds-seg period control, previous/next buttons, the range heading, remainder and received with their help texts, the scope note, the 'Hesap dökümünü gör' details card and the 'Rapor bölümü' tablist (ds-tabs, 'Kişiler' selected on open); PeoplePeriodReport and DailyEntriesReport render the cards. Cards at every width, no tables; 320 px no-horizontal-scroll is checked in tests/e2e/owner-reports.spec.ts and staff-reports.spec.ts._
 
 ### Raporlar — notes
 
 **Repos:** dolmus-takip
 
-Period navigation identical for week/month/year; server-defined boundaries shown as text; old totals never shown under a new heading while loading.
-"Hesaplanan kalan" is explained as remainder after entered costs and driver shares — not profit or cash on hand.
-Persons: duration, distinct work days, entry count, gross, share; renamed person stays one row; inactive persons keep history.
-Day-by-day: cards with date/person/times/gross/expected/received/status; person + status filters under "Günlük kayıtları filtrele"; "Daha fazla göster" pagination.
-States: loading, empty period, report failed, unauthorized.
+Period: segmented "Bu hafta / Bu ay / Bu yıl" ("Bu ay" on open) and "← Önceki" / "Sonraki →"; the range text and the previous/next anchors come only from the server's period bounds; old totals are never shown under a new heading while loading.
 
-_M5 scope; F17 defines vehicle work day._
+"Hesaplanan kalan" is explained as remainder after entered costs and driver shares, not profit or cash on hand; "Teslim alınan (onaylı)" as the sum of confirmed driver hand-overs; the vehicle totals ignore the daily filters.
+
+Persons ("Kişiler", open by default): one card per person with duration, distinct work days, entry count, gross and share; grouped by person id, so a renamed person stays one card and inactive persons keep their history; the detail lists that person's entries with paging; changing the period closes an open detail.
+
+Day by day ("Gün gün"): "Kişi" (people of the same period's person report) and "Teslim durumu" filters under "Günlük kayıtları filtrele"; cards newest day first with date, person, time range, gross, expected hand-over, received amount (confirmed only), badge and "Kaydı aç"; "Daha fazla göster". A filter change re-reads only the list; a period change resets filters and paging.
+
+States per part: loading ("Rapor yükleniyor…", "Kişiler yükleniyor…", "Kişi ayrıntısı yükleniyor…", "Günlük kayıtlar yükleniyor…"), empty period ("Bu dönemde kayıt yok."), empty lists ("Bu dönemde kişi kaydı yok.", "Bu dönem ve süzgeçler için kayıt yok."), error ("Rapor yüklenemedi. Tekrar dene." + "Tekrar dene"), session ended ("Oturumun sona erdi. Yeniden giriş yap." + "Giriş sayfasına git"). A return from the back/forward cache re-reads the report.
+
+Support mode (/yonetim/araclar/:id/raporlar): same component; requests carry X-Target-Vehicle, entry links go to the staff entry page, the login link to /yonetim/giris.
+
+_Period reports scope; F17 defines the vehicle work day. Person grouping by work_entries.person_id in src/server/usecases/reports/people-period.ts; texts in REPORT_MESSAGES (src/lib/messages.ts)._
 
 ### Şoförlerim — wireframe
 
@@ -481,152 +633,212 @@ _M5 scope; F17 defines vehicle work day._
 
 ```
 --- owner: /sahip/soforler ---
-35 ABC 123                    Çıkış
+[35 ABC 123]                [ Çıkış ]
 ← Özet
 Şoförlerim
 
 [ + Şoför ekle ]
   Ad soyad
-  [ Ahmet Yilmaz                    ]
-  Benzer adlı kayıtlı kişi var: Ahmet Yılmaz.
-  Yeni kişi açmak yerine aşağıdan bağlayabilirsin.
+  [ Ahmet Yilmaz                   ]
+  Benzer adlı kayıtlı kişi var: Ahmet
+  Yılmaz. Yeni kişi açmak yerine
+  aşağıdan bağlayabilirsin.
   [ Şoförü kaydet ]
   Kayıtlı kişiyi bağla
-  Ahmet Yılmaz            [ Bu araca bağla ]
+  Ahmet Yılmaz       [ Bu araca bağla ]
 
 Aktif şoförler
-Ahmet Yılmaz              Aktif
+Ahmet Yılmaz                ‹• Aktif›
 [ Düzenle ] [ Bu araçta pasife al ]
-Mehmet Demir              Aktif
-[ Düzenle ] [ Bu araçta pasife al ]
-Anonim kişi 7F3A          Aktif
+Anonim kişi 7F3A            ‹• Aktif›
 Ad, kişisel veri silme talebiyle
 anonimleştirildi; değiştirilemez.
 [ Bu araçta pasife al ]
+(none: Bu araç için şoför eklenmemiş.)
 
 [ Pasif şoförleri göster ]
   Pasif şoförler
-  Ali Kaya                Pasif
+  Ali Kaya                  ‹○ Pasif›
   [ Yeniden aktifleştir ]
 
+--- "Düzenle" ---
+Ad soyad
+[ Ahmet Yılmaz                     ]
+Bu kişinin eski kayıtları da yeni
+adıyla görünür.
+[ Kaydet ] [ Vazgeç ]
+
 --- staff: /yonetim/araclar/:id/soforler ---
-dogukan · Yönetici               Çıkış
-Destek: Görkem işletmesi
-Araç: 35 ABC 123 · Sahip: Görkem
-İşlemi yapan: dogukan (Yönetici)
-[ Hedefi değiştir ]
+dogukan · Yönetici           [ Çıkış ]
+(sticky support band)
 ← Araç
 Şoförler
-(same add panel and lists as the owner, plus per row:)
-Ahmet Yılmaz              Aktif
+35 ABC 123 · Görkem işletmesi ·
+Sahip: Görkem Kaya
+(same add panel and lists, plus per row:)
+Ahmet Yılmaz                ‹• Aktif›
 [ Düzenle ] [ Bu araçta pasife al ]
-[ Şifre sıfırla ]  → vehicle detail #sifre-sifirlama
-[ Tüm araçlarda pasife al ]  (dialog lists affected plates)
-[ Adı anonimleştir ]  (admin only; irreversible, records kept)
-inactive person: [ Kişiyi yeniden aktifleştir ]
+Şifre sıfırla  (→ vehicle #sifre-sifirlama)
+[ Tüm araçlarda pasife al ]  (red outline;
+  dialog lists affected plates)
+[ Adı anonimleştir ]  (admin only)
+person inactive everywhere:
+Kişi tüm araçlarda pasif.
+[ Kişiyi yeniden aktifleştir ]
 ```
 
-_Updated to the implemented screens per the product owner's correction. DriversManager (src/app/_components/drivers-manager.tsx) in owner mode: '+ Şoför ekle' toggle with 'Ad soyad' and 'Şoförü kaydet', a similar-name hint and a 'Kayıtlı kişiyi bağla' list with 'Bu araca bağla'; 'Aktif şoförler' rows with 'Düzenle' (rename note) and 'Bu araçta pasife al' (then the F3 shared-password warning); 'Pasif şoförleri göster' with 'Yeniden aktifleştir'. Staff mode on /yonetim/araclar/:id/soforler (reached from the support area and the vehicle detail 'Şoförler' link) adds the pinned SupportTargetHeader, 'Şifre sıfırla' (link to #sifre-sifirlama), 'Tüm araçlarda pasife al' behind a ConfirmDialog listing affected plates, 'Kişiyi yeniden aktifleştir', and — for an admin session only (canAnonymize) — 'Adı anonimleştir' behind a ConfirmDialog (PERSON_ANONYMIZE_MESSAGES). An anonymised row shows PERSON_ANONYMIZE_MESSAGES.anonymizedNote and offers neither 'Düzenle' nor anonymisation on both screens; the owner screen never offers anonymisation. Typed-but-unsent names and open row operations count as unsaved changes for 'Hedefi değiştir'._
+_DriversManager (src/app/_components/drivers-manager.tsx). Owner mode: '+ Şoför ekle' primary toggle with 'Ad soyad' and 'Şoförü kaydet', a similar-name note and the 'Kayıtlı kişiyi bağla' list; 'Aktif şoförler' rows with name + badge, 'Düzenle' and 'Bu araçta pasife al' (both secondary); 'Pasif şoförleri göster' / 'Pasif şoförleri gizle'; an owner sees 'Kişi tüm araçlarda pasif. Ekipten aktifleştirilmesini iste.' for a globally inactive person. Staff mode adds the 'Şifre sıfırla' link, 'Tüm araçlarda pasife al' (danger outline, ConfirmDialog 'Kişiyi tüm araçlarda pasife al' listing affected vehicles, solid red 'Pasife al'), 'Kişiyi yeniden aktifleştir' and, for an admin session only, 'Adı anonimleştir' (secondary) behind a ConfirmDialog with PERSON_ANONYMIZE_MESSAGES. An anonymised row offers neither 'Düzenle' nor anonymisation; the owner screen never offers anonymisation. Typed-but-unsent names and open row operations count as unsaved changes for 'Hedefi değiştir'._
 
 ### Şoförlerim — notes
 
 **Repos:** dolmus-takip
 
-Add: full-name form; reuse an existing person in scope instead of duplicating; similar-name hint never auto-merges; no national ID or login account.
-Edit: rename with note "Bu kişinin eski kayıtları da yeni adıyla görünür."
-"Bu araçta pasife al" closes only this vehicle's assignment; can be reactivated with the same person.
-F3 warning after deactivation: "Ortak şoför şifresi hâlâ geçerli. Erişimi tamamen kesmek için ekipten şifre sıfırlama isteyin."
-States: empty list, saving, validation, conflict, unauthorized.
+Add: full-name form; reuse an existing person in scope ("Bu araca bağla") instead of duplicating; the similar-name note never auto-merges; no national ID or login account.
 
-_T2.4 planned._
+Edit: rename with the note "Bu kişinin eski kayıtları da yeni adıyla görünür."; "Kaydet" / "Vazgeç".
+
+"Bu araçta pasife al" closes only this vehicle's assignment; "Yeniden aktifleştir" restores it with the same person.
+
+F3 warning after deactivation: "Ortak şoför şifresi hâlâ geçerli. Erişimi tamamen kesmek için ekipten şifre sıfırlama isteyin."
+
+States: empty list ("Bu araç için şoför eklenmemiş.", "Pasif şoför yok."), saving ("Kaydediliyor…"), validation, conflict, unknown result ("Kaydın sonucu kontrol ediliyor." + "Tekrar kontrol et"), unauthorized; staff: "Kişi tüm araçlarda pasife alındı. Etkilenen araçlar: …", "Kişinin adı anonimleştirildi.".
+
+_Implemented in DriversManager; texts from DRIVER_SCREEN_MESSAGES and PERSON_ANONYMIZE_MESSAGES (src/lib/messages.ts) and literals in drivers-manager.tsx._
 
 ### Yönetim ana ekranı ve destek alanı — wireframe
 
 **Repos:** dolmus-takip
 
 ```
-dogukan · Yönetici               Çıkış
-Yönetim                  [ + İşletme aç ]
+dogukan · Yönetici           [ Çıkış ]
+Yönetim              [ + İşletme aç ]
 İşlem geçmişi
 Ekip hesapları            (admin only)
 
 Plaka veya işletme ara
-[ 35abc                             ]
-Durum [ Hepsi v ]   (Hepsi / Aktif / Pasif)
-1 sonuç listelendi.
+[ 35abc                            ]
+Durum
+[ Hepsi                          v ]
+  (Hepsi / Aktif / Pasif)
 
-35 ABC 123                        Aktif
-Görkem işletmesi · Sahip: Görkem
-[ Destek ekranını aç ] [ Araç bilgisi ]
++------------------------------------+
+| Görkem işletmesi         ‹• Aktif› |
+| 35 ABC 123                         |
+| Sahip: Görkem Kaya                 |
+| [ Destek ekranını aç ]             |
+| [ Araç bilgisi ]                   |
++------------------------------------+
 [ Daha fazla göster ]
 
-(empty query → business cards:
- Görkem işletmesi · Sahip: Görkem · 1 araç · Aktif)
+(empty query → business cards, each a
+ link to the business:
+ Görkem işletmesi          ‹• Aktif›
+ Sahip: Görkem Kaya · 1 araç)
+("1 sonuç listelendi." is announced to
+ screen readers only)
 
 --- support area: /yonetim/araclar/:id/destek ---
-dogukan · Yönetici               Çıkış
-Destek: Görkem işletmesi
-Araç: 35 ABC 123 · Sahip: Görkem
-İşlemi yapan: dogukan (Yönetici)
-[ Hedefi değiştir ]
-
+dogukan · Yönetici           [ Çıkış ]
++------------------------------------+  (sticky)
+| Destek: Görkem işletmesi           |
+| Araç: 35 ABC 123 · Sahip: Görkem   |
+| Kaya                               |
+| İşlemi yapan: dogukan (Yönetici)   |
+| [ Hedefi değiştir ]                |
++------------------------------------+
 Destek
-+ Çalışma kaydı gir
-Özet
-Raporlar
-Şoförler
-Araç bilgisi
-Bu aracın işlem geçmişi
-
-(Kayıtlar: added in its own phase)
+(‹! Araç veya işletme pasif; bilgiler
+ okunabilir, değişiklik yapılamaz.›)
+[ + Çalışma kaydı gir ]
+[ Özet ]
+[ Raporlar ]
+[ Şoförler ]
+[ Araç bilgisi ]
+[ Bu aracın işlem geçmişi ]
 ```
 
-_Updated to the implemented screens per the product owner's correction. /yonetim (src/app/yonetim/page.tsx + admin-search.tsx, ADMIN_SEARCH_MESSAGES): team header '<username> · <role>', h1 'Yönetim', '+ İşletme aç', 'İşlem geçmişi', 'Ekip hesapları' (admin only), 'Plaka veya işletme ara' and 'Durum' (Hepsi / Aktif / Pasif); no '+ Araç ekle' here (vehicles are added from /yonetim/isletmeler/:id). An empty query lists business cards (name, 'Sahip: …' or 'Sahipsiz', vehicle count, Aktif/Pasif); a query lists vehicle cards (plate, business, owner, Aktif/Pasif, 'İşletme pasif' when relevant) with 'Destek ekranını aç' and 'Araç bilgisi'; loading, 'Sonuç yok.', 'Henüz işletme yok.', error with 'Tekrar dene' and 'Daha fazla göster' are separate states. /yonetim/araclar/:id/destek: SupportTargetHeader (SUPPORT_MESSAGES) with 'Hedefi değiştir', h1 'Destek', an inactive-target notice and six links; the header is also shown on the vehicle detail, drivers, work-entry, entry detail, summary and reports pages. The approved 'Kayıtlar' element is not offered yet and will be added in its own phase (no screen offers a feature that does not exist)._
+_/yonetim (src/app/yonetim/page.tsx + admin-search.tsx, ADMIN_SEARCH_MESSAGES): TeamPageHeader 'username · role' + 'Çıkış', h1 'Yönetim' with the '+ İşletme aç' primary button-link, 'İşlem geçmişi' link, 'Ekip hesapları' text button for admins only, then the search field and 'Durum' select. Vehicle result cards list business, plate, 'Sahip: …', 'İşletme pasif' when relevant and the badge, with two secondary actions (stacked on phone, side by side from 640 px). /yonetim/araclar/:id/destek: SupportTargetHeader (ds-target band, sticky top-0), h1 'Destek', the inactive-target notice and six secondary button-links. The committed design's 'Kayıtlar' element is not offered on the support page; there is no vehicle entry-list page for staff._
 
 ### Yönetim ana ekranı ve destek alanı — notes
 
 **Repos:** dolmus-takip
 
-Header shows username + role label (Yönetici/Destek). Results show plate, business, owner and active state; active filter available; vehicles with history are never deleted.
-Support target (business, vehicle, owner) pinned at top; switching target leaves the current task; unsaved form → "Değişiklikleri bırakıp çık?" confirm dialog.
-Customer-facing trace: "Sahip adına platform desteği · <ad>"; never implies staff physically received cash.
-Mobile: a few text rows as menu; desktop ≥1024 px: side menu/tables.
-States: loading, empty search, inactive target (read allowed, write 403), unauthorized, session expired.
+Header shows username · role label (Yönetici/Destek) and "Çıkış". Search: "Plaka veya işletme ara" (max 100 characters) and "Durum" (Hepsi / Aktif / Pasif), both mirrored in the URL (?q=, ?active=). An empty query lists business cards (name, "Sahip: …" or "Sahipsiz", vehicle count, badge); a query lists vehicle cards (business, plate, owner, "İşletme pasif" when relevant, badge) with "Destek ekranını aç" and "Araç bilgisi". No page or endpoint deletes a vehicle.
 
-_DESIGN §2.9 + T1.5 inactive-target rule._
+Support target (business, vehicle + owner, acting staff user) is a band on every /yonetim/araclar/:id page, sticky from 1024 px; "Hedefi değiştir" returns to /yonetim, and when a form on the page has unsaved changes it first asks "Değişiklikleri bırakıp çık?" ("Kaydedilmemiş değişiklikler silinir ve yönetim ana ekranına dönülür.", "Bırakıp çık" / "Vazgeç") and then clears this vehicle's drafts.
+
+Customer-facing trace: "Sahip adına platform desteği · <username>"; never implies staff physically received cash.
+
+Layout: from 1024 px a sticky side menu (İşletmeler, İşlem geçmişi, Ekip hesapları for admins) beside the content, below 1024 px a fixed bottom bar; the content itself stays one column (max 560 px, no cap from 1024 px on /yonetim). Two-column cards and staff tables belong to the separate tablet/desktop task (see Responsive breakpoints).
+
+States: loading ("Yükleniyor…"), no results ("Sonuç yok."), no business yet ("Henüz işletme yok."), error notice with "Tekrar dene", paging "Daha fazla göster"; inactive target: "Araç veya işletme pasif; bilgiler okunabilir, değişiklik yapılamaz." (reads allowed, writes locked); session expired → /yonetim/giris.
+
+_Inactive-target rule from T1.5. SupportTargetHeader.handleChangeTarget / handleLeave (clearVehicleDrafts); AdminSearch syncs the URL with history.replaceState; no DELETE route handler exists under src/app/api._
 
 ### İşletme oluşturma / düzenleme — wireframe
 
 **Repos:** dolmus-takip
 
 ```
-Yönetim · Doğukan                 Çıkış
-< İşletmelere dön
+dogukan · Yönetici           [ Çıkış ]
 İşletme aç
+İşletme adı ve mal sahibinin ad soyadını
+gir. Kişisel araç giriş hesabı bu adımda
+oluşturulmaz.
 
 İşletme adı
-[ Görkem işletmesi                  ]
-Mal sahibinin adı soyadı
-[ Görkem Kaya                       ]
-
-[            İşletme aç             ]
+[ Görkem işletmesi                 ]
+Sahibin ad soyadı
+[ Görkem Kaya                      ]
+‹i Görkem işletmesi işletmesinin
+   sahibi: Görkem Kaya›
+[         İşletmeyi kaydet         ]
 
 --- /yonetim/isletmeler/:id ---
-Görkem işletmesi · Aktif
-İşletme adı      [ Görkem işletmesi ]
-Mal sahibi       [ Görkem Kaya      ]
-[      Değişiklikleri kaydet        ]
-[ Adı anonimleştir ]      (admin only)
-[ İşletmeyi pasife al ]  (confirm dialog)
+dogukan · Yönetici           [ Çıkış ]
+Görkem işletmesi            ‹• Aktif›
+Mal sahibi: Görkem Kaya
+
+İşletme adı
+Ad
+[ Görkem işletmesi                 ]
+[ Adı kaydet ]
+
+Mal sahibi
+Ad soyad
+[ Görkem Kaya                      ]
+[ Adı kaydet ]
+[ Adı anonimleştir ]     (admin only)
+
+Araçlar (1)           [ + Araç ekle ]
+35ABC123                         Aktif
+(none: Bu işletmede araç yok.)
+
+Aktiflik
+İşletmeyi pasifleştirmek bu işletmedeki
+tüm araçların oturum erişimini keser.
+Geçmiş kayıtlar silinmez.
+[ İşletmeyi pasifleştir ]  (red outline;
+  confirm dialog)
+
+--- owner-less business ---
+Mal sahibi
+Bu işletmenin henüz sahibi yok. Aynı
+işletmede tanımlı aktif bir kişiyi seç
+veya yeni sahip ad soyadı gir.
+( ) Mevcut kişi  [ Ali Kaya · Aktif · … v ]
+( ) Yeni sahip   [ Ad soyad             ]
+[ Sahibi kaydet ]
 
 --- "Adı anonimleştir" dialog ---
 Kişinin adını anonimleştir
-Görkem Kaya adı kalıcı olarak "Anonim kişi …"
-biçiminde değişir. Bu işlem geri alınamaz ve
-ad bir daha değiştirilemez.
-Çalışma ve para kayıtları, raporlar ve işlem
-geçmişi silinmez.
-[ Vazgeç ]                [ Anonimleştir ]
+Görkem Kaya adı kalıcı olarak "Anonim
+kişi …" biçiminde değişir. Bu işlem geri
+alınamaz ve ad bir daha değiştirilemez.
+Çalışma ve para kayıtları, raporlar ve
+işlem geçmişi silinmez.
+[          Anonimleştir            ]
+[             Vazgeç               ]
 
 --- anonymised owner ---
 Mal sahibi
@@ -635,156 +847,273 @@ Ad, kişisel veri silme talebiyle
 anonimleştirildi; değiştirilemez.
 ```
 
-_Per the product owner's correction the anonymisation button, its dialog and the anonymised-owner state are added to the approved drawing; the rest is unchanged. /yonetim/isletmeler/:id (business-detail-form.tsx, OwnerRenameSection) shows, for admins only (canAnonymize from the session role), 'Adı anonimleştir' under the owner rename form and a ConfirmDialog with PERSON_ANONYMIZE_MESSAGES (title, irreversible description, records-kept line, 'Anonimleştir'); an unknown result shows 'Kaydın sonucu kontrol ediliyor.' with 'Tekrar kontrol et'. An anonymised owner is shown read-only under 'Mal sahibi' with the anonymous name and PERSON_ANONYMIZE_MESSAGES.anonymizedNote instead of the rename form. Owner persons are excluded from the driver screens, so this is the only place an owner's name can be anonymised._
+_Create: src/app/yonetim/isletmeler/yeni/page.tsx renders only TeamPageHeader and NewBusinessForm (no back link): title, intro, 'İşletme adı', 'Sahibin ad soyadı', the info notice once a field is filled, and the 'İşletmeyi kaydet' primary button; unknown result → 'Kaydın sonucu kontrol ediliyor.' + 'Tekrar kontrol et'. Detail: BusinessDetailForm sections 'İşletme adı', 'Mal sahibi' (rename, or OwnerAssignSection when owner-less), 'Araçlar (N)' (rows link to /yonetim/araclar/:id and show the plate in its normalised form), 'Aktiflik'. Name fields and their 'Adı kaydet' buttons stack on phone and sit side by side from 640 px. 'Adı anonimleştir' is a secondary button for admins only (canAnonymize); its ConfirmDialog confirms with the primary button; the dialog stacks its buttons on phone, confirm first. An anonymised owner is shown read-only with PERSON_ANONYMIZE_MESSAGES.anonymizedNote._
 
 ### İşletme oluşturma / düzenleme — notes
 
 **Repos:** dolmus-takip
 
-Create requires name + owner full name; request_id kept for replay (use-stored-draft); 422 shows field errors.
-Edit: PATCH with version; same-value PATCH → 422 "Değişiklik yok."; owner assignment only when owner-less (existingPersonRef must be an active person of this business); no transfer (K8).
-Deactivate/reactivate behind ConfirmDialog; deactivation revokes the business's sessions immediately.
-States: saving, success, validation, conflict 409, unknown result (version frozen), unauthorized.
+Create requires name + owner full name; the draft and its request_id are kept for replay (useStoredDraft); 422 shows field errors; the submit button reads "Kaydediliyor…" while saving.
 
-_Implemented T2.1; E2E tests/e2e/admin-businesses.spec.ts._
+Edit: each section sends its own PATCH with the current version; same-value PATCH → 422 "Değişiklik yok."; owner assignment only when owner-less (existingPersonRef must be an active person of this business, or a new full name); no transfer (K8).
+
+Deactivate/reactivate behind ConfirmDialog ("İşletmeyi pasifleştir", solid red "Pasifleştir"); deactivation revokes the business's sessions immediately; reactivation text: "İşletme tekrar aktif olur. …".
+
+States: saving, success, validation, conflict 409, unknown result ("Kaydın sonucu kontrol ediliyor." + "Tekrar kontrol et", version frozen), unauthorized.
+
+_Implemented T2.1; server rules in src/server/usecases/admin-businesses/update-business.ts (no-change 422, active-person check, revokeSessionsForBusinessSync); E2E tests/e2e/admin-businesses.spec.ts._
 
 ### Araç oluşturma / düzenleme — wireframe
 
 **Repos:** dolmus-takip
 
 ```
-dogukan · Yönetici               Çıkış
+dogukan · Yönetici           [ Çıkış ]
 Araç ekle
-Görkem işletmesi · Sahip: Görkem
+Görkem işletmesi · Sahip: Görkem Kaya
 
 Plaka
-[ 35 ABC 123                        ]
-Marka / model        Yıl
-[ Ford Transit ]     [ 2019 ]
+[ 35 ABC 123                       ]
+Marka / model
+[ Ford Transit                     ]
+Yıl
+[ 2019                             ]
 Hat / durak notu
-[                                   ]
+[                                  ]
 Not
-[                                   ]
+[                                  ]
 Sahip şifresi
-[ ••••••••                  Göster  ]
+[ ••••••••               ] [ Göster ]
 Şoför şifresi
-[ ••••••••                  Göster  ]
+[ ••••••••               ] [ Göster ]
+[           Aracı kaydet           ]
 
-[             Aracı kaydet          ]
+(business inactive or owner-less:
+ "Araç ekle" + "İşletme pasif; araç
+ eklemeden önce yeniden aktifleştir." or
+ "Bu işletmenin sahibi yok; önce sahip
+ ata." + [ İşletmeye dön ])
 
 --- edit: /yonetim/araclar/:id ---
-dogukan · Yönetici               Çıkış
-Destek: Görkem işletmesi
-Araç: 35 ABC 123 · Sahip: Görkem
-İşlemi yapan: dogukan (Yönetici)
-[ Hedefi değiştir ]
-
-35 ABC 123                        Aktif
-Görkem işletmesi · Sahip: Görkem
+dogukan · Yönetici           [ Çıkış ]
++------------------------------------+
+| Destek: Görkem işletmesi           |
+| Araç: 35 ABC 123 · Sahip: Görkem   |
+| Kaya                               |
+| İşlemi yapan: dogukan (Yönetici)   |
+| [ Hedefi değiştir ]                |
++------------------------------------+
+35 ABC 123                  ‹• Aktif›
+Görkem işletmesi · Sahip: Görkem Kaya
 Şoförler
 
 Araç bilgisi
-Marka / model [ Ford Transit ]  Yıl [ 2019 ]
-Hat / durak notu [                  ]
-Not              [                  ]
-[           Bilgiyi kaydet          ]
+Marka / model
+[ Ford Transit                     ]
+Yıl
+[ 2019                             ]
+Hat / durak notu
+[                                  ]
+Not
+[                                  ]
+[ Bilgiyi kaydet ]
 
 Aktiflik
-Aracı pasifleştirmek sahip ve şoför oturum
-erişimini keser. Geçmiş kayıtlar silinmez.
-[ Aracı pasifleştir ]      (confirm dialog)
+Aracı pasifleştirmek sahip ve şoför
+oturum erişimini keser. Geçmiş kayıtlar
+silinmez.
+[ Aracı pasifleştir ]  (red outline;
+  confirm dialog)
 
 Şifre sıfırlama
 Görkem işletmesi · 35 ABC 123
-( ) Mal sahibi şifresi   ( ) Şoför şifresi
-Yeni şifre
-[ ••••••••                  Göster  ]
+[ ( ) Mal sahibi şifresi           ]
+[ ( ) Şoför şifresi                ]
 Yalnız seçtiğin erişimin açık oturumları
 kapatılır; diğer erişim etkilenmez.
-[          Şifreyi sıfırla          ]
+Yeni şifre
+[ ••••••••               ] [ Göster ]
+[ Şifreyi sıfırla ]
 ```
 
-_Updated to the implemented screens per the product owner's correction (Seçenek 2): the short password labels and the optional 'Not' field (vehicles.note; 'Not' is among the vehicle details in PRD §6) are accepted. Create: new-vehicle-form.tsx ('Araç ekle', '<business> · Sahip: <owner>', Plaka, Marka / model, Yıl, Hat / durak notu, Not, 'Sahip şifresi' / 'Şoför şifresi' with Göster/Gizle, 'Aracı kaydet'; unknown result with 'Tekrar kontrol et'). Edit: /yonetim/araclar/:id renders the pinned SupportTargetHeader above vehicle-detail-form.tsx (plate + Aktif/Pasif, business/owner line, 'Şoförler' link to /yonetim/araclar/:id/soforler, 'Araç bilgisi' with 'Bilgiyi kaydet', plate not editable, 'Aktiflik' with 'Aracı pasifleştir' / 'Aracı yeniden aktifleştir' behind a confirm dialog) and password-reset-section.tsx ('Şifre sıfırlama', radio 'Mal sahibi şifresi' / 'Şoför şifresi', 'Yeni şifre', 'Şifreyi sıfırla', success text naming plate + access and the WhatsApp hand-over; inactive target → 'Araç veya işletme pasif; şifre sıfırlanamaz.'). The info section and a typed-but-unsent new password count as unsaved changes, so 'Hedefi değiştir' asks 'Değişiklikleri bırakıp çık?'._
+_Create: new-vehicle-form.tsx (title, '<business> · Sahip: <owner>', stacked fields Plaka, Marka / model, Yıl, Hat / durak notu, Not, 'Sahip şifresi' / 'Şoför şifresi' with Göster/Gizle, full-width 'Aracı kaydet'; unknown result with 'Tekrar kontrol et'); the page shows the explanation instead when the business is inactive or owner-less. Edit: /yonetim/araclar/:id renders the sticky SupportTargetHeader above vehicle-detail-form.tsx (plate h1 + badge, business/owner line, 'Şoförler' link, 'Araç bilgisi' with 'Bilgiyi kaydet', plate not editable, 'Aktiflik' with 'Aracı pasifleştir' / 'Aracı yeniden aktifleştir' behind a confirm dialog) and password-reset-section.tsx (#sifre-sifirlama: choice rows 'Mal sahibi şifresi' / 'Şoför şifresi', hint, 'Yeni şifre', 'Şifreyi sıfırla'; inactive target → only 'Araç veya işletme pasif; şifre sıfırlanamaz.'). The info section and a typed-but-unsent new password count as unsaved changes, so 'Hedefi değiştir' asks 'Değişiklikleri bırakıp çık?'._
 
 ### Araç oluşturma / düzenleme — notes
 
 **Repos:** dolmus-takip
 
-Business/owner selected or created first; plate uniqueness conflict explained on the form; owner and driver passwords must differ; existing passwords never shown.
-Password reset is per role, names the vehicle and access affected, warns old sessions close; no automatic message is sent — staff hand the new password to the customer over WhatsApp themselves.
-Active toggle shows affected access; deactivation keeps history. Owner cannot edit vehicle info (K2).
-States: saving, validation, plate conflict, confirm dialog for deactivation, unauthorized.
+Vehicles are created from the business page; plate uniqueness conflict shown on the form ("Bu plaka zaten kayıtlı."); owner and driver passwords must differ; existing passwords never shown.
 
-_T2.2/T2.3 planned; WhatsApp handover per the product owner's answer to F14._
+Password reset is per role, names the business and plate, warns that only the chosen access's sessions close; success: "<plate> · <access> değiştirildi. Bu erişimin açık oturumları kapatıldı. Yeni şifreyi müşteriye WhatsApp üzerinden kendin ilet; uygulama otomatik mesaj göndermez."; the new password must differ from the other role's ("Yeni şifre diğer rolün şifresiyle aynı olamaz.").
+
+Active toggle explains the affected access; deactivation keeps history. Owner cannot edit vehicle info (K2).
+
+States: saving, validation, plate conflict, confirm dialog for deactivation, unknown result ("Kaydın sonucu kontrol ediliyor." + "Tekrar kontrol et"), unauthorized.
+
+_Implemented in new-vehicle-form.tsx, vehicle-detail-form.tsx and password-reset-section.tsx; password rules in src/server/auth/vehicle-password.ts and the admin-vehicles use cases; WhatsApp hand-over per the product owner's answer (F14)._
 
 ### Ekip hesapları ve işlem geçmişi — wireframe
 
 **Repos:** dolmus-takip
 
 ```
-dogukan · Yönetici               Çıkış
+dogukan · Yönetici           [ Çıkış ]
 ← Yönetim
-Ekip hesapları           [ + Hesap aç ]
+Ekip hesapları          [ + Hesap aç ]
 
-destek.ayse
-Ayşe Kaya · Destek · Aktif
-[ Düzenle ] [ Şifre sıfırla ]
++------------------------------------+
+| destek.ayse                        |
+| Ayşe Kaya · Destek · Aktif         |
+| Düzenle   Şifre sıfırla            |
++------------------------------------+
+(none: Henüz ekip hesabı yok.)
 
 --- /yonetim/ekip/yeni ---
 ← Ekip hesapları
 Ekip hesabı aç
-Kullanıcı adı, ad soyad, yetki ve ilk şifreyi
-gir. Şifreyi kişiye kendin ilet; uygulama
-mesaj göndermez.
+Kullanıcı adı, ad soyad, yetki ve ilk
+şifreyi gir. Şifreyi kişiye kendin ilet;
+uygulama mesaj göndermez.
 Kullanıcı adı
-[ destek.ayse                       ]
-3–32 karakter; harf, rakam, nokta, alt çizgi ve tire.
+[ destek.ayse                      ]
+3–32 karakter; harf, rakam, nokta, alt
+çizgi ve tire.
 Ad soyad
-[ Ayşe Kaya                         ]
-Yetki   ( ) Yönetici   (•) Destek
+[ Ayşe Kaya                        ]
+Yetki
+[ (•) Destek                       ]
+[ ( ) Yönetici                     ]
 Şifre
-[ ••••••••                  Göster  ]
-[             Hesabı aç             ]
+[ ••••••••               ] [ Göster ]
+[            Hesabı aç             ]
 
 --- /yonetim/ekip/:id ---
 ← Ekip hesapları
-destek.ayse                       Aktif
+destek.ayse                 ‹• Aktif›
+Ayşe Kaya · Destek
 Hesap bilgisi
-Ad soyad [ Ayşe Kaya                ]
-Yetki    ( ) Yönetici   (•) Destek
-[          Bilgiyi kaydet           ]
+Ad soyad
+[ Ayşe Kaya                        ]
+Yetki
+[ (•) Destek                       ]
+[ ( ) Yönetici                     ]
+[ Bilgiyi kaydet ]
 Aktiflik
-[ Hesabı pasifleştir ]     (confirm dialog)
+Hesap pasifleşince kişinin açık
+oturumları kapanır ve yeniden giriş
+yapamaz. Geçmiş kayıtlar silinmez.
+[ Hesabı pasifleştir ]  (red outline;
+  confirm dialog)
 Şifre sıfırlama
-Yeni şifre [ ••••••••        Göster ]
-[          Şifreyi sıfırla          ]
+Sıfırlama kişinin açık oturumlarını
+kapatır.
+Yeni şifre
+[ ••••••••               ] [ Göster ]
+[ Şifreyi sıfırla ]
 
 --- /yonetim/islem-gecmisi ---
-dogukan · Yönetici               Çıkış
+dogukan · Yönetici           [ Çıkış ]
 ← Yönetim
 İşlem geçmişi
 Filtre: 35 ABC 123 · Görkem işletmesi
-Filtreyi kaldır      (only via "Bu aracın işlem geçmişi")
-
-21 Eyl 2026 14:05 · Görkem işletmesi · 35 ABC 123
-İşletme bilgisi değişti
-İşlemi yapan: dogukan (Yönetici)
-Ekip hesabı: destek.ayse   (team-account rows)
-Önce: Görkem Dolmuş  Sonra: Görkem işletmesi
+Filtreyi kaldır
++------------------------------------+
+| 21 Eyl 2026 14:05 · Görkem         |
+| işletmesi · 35 ABC 123             |
+| Araç bilgisi değişti               |
+| İşlemi yapan: dogukan (Yönetici)   |
+| Hat / durak                        |
+| Önce: Konak Sonra: Alsancak        |
++------------------------------------+
+(team-account rows add "Ekip hesabı:
+ <username>"; on-behalf rows add
+ "Sahip adına: <name>"; creations show
+ "Önceki değer yok (yeni kayıt).")
 [ Daha fazla göster ]
 ```
 
-_Updated to the implemented screens per the correction marked Seçenek 1 on this card; the free-text explanation attached to it repeated the Manual Test Checklist answer, so Seçenek 1 of this card's own options (update the wireframe to the implemented screens) was applied. /yonetim/ekip (TEAM_USER_MESSAGES): '← Yönetim', 'Ekip hesapları', '+ Hesap aç', cards with username, '<full name or Ad soyad yok> · <role> · Aktif/Pasif', 'Düzenle' and 'Şifre sıfırla' (→ /yonetim/ekip/:id#sifre-sifirlama), 'Henüz ekip hesabı yok.' when empty. /yonetim/ekip/yeni (NewTeamUserForm) and /yonetim/ekip/:id (TeamUserDetailForm: conflict banner with 'Güncel halini aç', self-deactivation and self-reset warnings, success text naming the account and the manual hand-over; a self-deactivation or self-reset lands on /yonetim/giris?oturum=bitti showing 'Oturumun sona erdi. Yeniden giriş yap.'). /yonetim/islem-gecmisi (audit-history.tsx, AUDIT_MESSAGES): no free-text filter; ?vehicleId= or ?businessId= shows 'Filtre: …' with 'Filtreyi kaldır'; each entry shows '<Istanbul time> · <business> · <plate>', the action label, 'İşlemi yapan: <username> (<role>)' (owner-made driver actions show the vehicle access + plate), 'Ekip hesabı: <username>' on team-account rows, 'Sahip adına: <name>' for on-behalf actions, 'Önce/Sonra' rows or 'Önceki değer yok (yeni kayıt).'; 20 per page with 'Daha fazla göster'; loading, empty and error with 'Tekrar dene' are separate._
+_/yonetim/ekip (TEAM_USER_MESSAGES): '← Yönetim', 'Ekip hesapları', '+ Hesap aç', cards with username and '<full name or Ad soyad yok> · <role> · Aktif/Pasif' (status as coloured text, not a badge), 'Düzenle' and 'Şifre sıfırla' text links (→ /yonetim/ekip/:id#sifre-sifirlama). /yonetim/ekip/yeni (NewTeamUserForm) and /yonetim/ekip/:id (TeamUserDetailForm + TeamUserPasswordResetSection: conflict banner with 'Güncel halini aç', self-deactivation and self-reset warnings, success text naming the account and the manual hand-over; a self-deactivation or self-reset lands on /yonetim/giris?oturum=bitti). Role choice rows list Destek first (TEAM_ROLES). /yonetim/islem-gecmisi (audit-history.tsx, AUDIT_MESSAGES): no free-text filter; ?vehicleId= (linked from the support page) or ?businessId= shows 'Filtre: …' with 'Filtreyi kaldır'; each entry shows '<Istanbul time> · <business> · <plate>', the action label, 'İşlemi yapan: <username> (<role>)' (vehicle sessions as '<access> oturumu · <plate>'), then per changed field its label and 'Önce: … Sonra: …'; 20 per page._
 
 ### Ekip hesapları ve işlem geçmişi — notes
 
 **Repos:** dolmus-takip
 
-Team accounts: admin only; fields username, person name, role (admin/support), active, new password/reset; reset and deactivation revoke the user's sessions.
-Audit history: time, target, action, real staff user, on-behalf-of, before/after values; secrets never displayed; paginated.
-States: loading, empty, validation, conflict, unauthorized (support role sees 403 on team accounts).
+Team accounts: admin only; fields username, full name, role (Destek / Yönetici), active, new password/reset; reset and deactivation close the user's open sessions; the app sends no message, the admin hands the password over.
 
-_Permission matrix: 'Ekip hesabı/yetkisi yönetme — Yalnız platform yöneticisi'._
+Audit history: time, target, action, real staff user, on-behalf-of, before/after values per field; secrets never displayed; 20 per page with "Daha fazla göster".
+
+States: loading ("Yükleniyor…"), empty ("Henüz işlem kaydı yok.", "Henüz ekip hesabı yok."), error with "Tekrar dene", validation, conflict, unknown result ("Kaydın sonucu kontrol ediliyor." + "Tekrar kontrol et"), unauthorized (a support user sees "Bu işlem için erişimin yok." on the team-account pages).
+
+_Permission matrix: 'Ekip hesabı/yetkisi yönetme — Yalnız platform yöneticisi'; enforced on the pages by readTeamPageContext.isAdmin._
+
+### Aydınlatma metni — wireframe
+
+**Repos:** dolmus-takip
+
+```
+Kişisel Verilerin Korunması
+Aydınlatma Metni
+
+Dolmuş Takip, dolmuşların günlük
+hasılat, gider, şoför payı ve teslim
+hesabını tutar. Bu metin, 6698 sayılı …
+KVKK m.10 uyarınca … anlatır.
+
+1. Veri sorumlusu
+Veri sorumlusu: [Veri sorumlusunun
+unvanı]
+Adres: [Veri sorumlusunun adresi]
+İletişim: [Başvuru e-posta adresi]
+
+2. İşlenen kişisel veriler
+Uygulamada şu veriler tutulur:
+• Ad soyad: …
+• … (6 items)
+
+3. İşleme amaçları
+4. Toplama yöntemi ve hukuki sebep
+5. Aktarım
+6. Saklama süresi
+7. Hakların ve başvuru yolu
+• … (9 rights)
+Başvurunu yazılı olarak … gönderebilirsin;
+hesabını açan ekipten de yardım
+alabilirsin.
+Başvurular en geç 30 gün içinde ücretsiz
+olarak sonuçlandırılır (KVKK m.13).
+```
+
+_Added: the public notice page had no wireframe. src/app/aydinlatma-metni/page.tsx renders PRIVACY_NOTICE: ds-title h1, the intro, and per section a ds-section-title h2, paragraphs, an optional bulleted list and closing paragraphs; one column, max 560 px; no header, no back link._
+
+### Aydınlatma metni — notes
+
+**Repos:** dolmus-takip
+
+Access: public; reads no session and never redirects, so a visitor without an account can open it.
+
+Entry point: the "Kişisel verilerin korunması: aydınlatma metni" text button at the bottom of /giris and /yonetim/giris (48 px touch target); return is by the browser's back action.
+
+Content: single source PRIVACY_NOTICE (title, intro, sections 1–7); the data-controller title, address and e-mail are bracketed placeholders filled by the service provider before release; retention section states that a deletion request anonymises the name while records, amounts and history stay.
+
+States: static text only; no loading, empty or error state.
+
+_PRIVACY_NOTICE and its comment in src/lib/messages.ts; PrivacyNoticeLink in src/app/_components/privacy-notice-link.tsx; 320 px layout covered by tests/e2e/privacy-notice.spec.ts._
+
+### Günlük faaliyet özeti — content scope
+
+**Repos:** dolmus-takip
+
+Day totals for the logged-in vehicle only: Hasılat, Mazot, Diğer masraf, Şoför payı and the remaining amount (Hesaplanan kalan); no per-vehicle comparison in the first version
+
+_Decided by the product owner in the Blueprint tab, answering the open content-scope question for the on-screen daily activity summary of the business owner. The first version reuses the existing access and permission rules unchanged: a vehicle session carries businessId, vehicleId and plate, report.read for an owner covers only the session's own vehicle, and staff requests need X-Target-Vehicle and are never widened to the whole business. It must not replace OwnerSummary (/sahip) or VehiclePeriodReport (/sahip/raporlar). A side-by-side per-vehicle comparison is left to a later decision, because it needs a new business-wide owner access and authorization design. Not implemented: no daily summary screen exists and REPORT_PERIOD_KINDS is week|month|year with no day period; readVehiclePeriodReportForScope already computes Hasılat, Mazot, Diğer masraf, Şoför payı and Hesaplanan kalan per vehicle for a period. No test covers the summary yet. The day boundary is decided in 'Günlük faaliyet özeti — day boundary' (00:00 Europe/Istanbul, each entry on its start work_date)._
+
+### Günlük faaliyet özeti — day boundary
+
+**Repos:** dolmus-takip
+
+Calendar day ending at 00:00 Europe/Istanbul; each entry counts on its start work_date, as in Özet and Raporlar; a shift past midnight is not split; no per-business shift-closing setting
+
+_Decided by the product owner in the Blueprint tab, answering the open day-boundary question for the daily activity summary, whose first-version content is decided in 'Günlük faaliyet özeti — content scope'. Every work entry stores work_date (TEXT YYYY-MM-DD, workEntries in src/server/data/schema.ts), the Europe/Istanbul calendar day of its start (WORK_TIME_ZONE in src/lib/work-time.ts), plus start/end time; 'Bitiş ertesi gün' (endsNextDay) lets a shift end on the next calendar day while the entry stays on its start work_date. readVehiclePeriodReportForScope selects work_date >= start AND work_date < next, and GET /reports/summary resolves its default anchor date with istanbulToday(); the daily summary must apply the same work_date rule to a single day so its figures match OwnerSummary (/sahip) and VehiclePeriodReport (/sahip/raporlar). No shift-closing time is introduced: the businesses table has none and this decision needs none. Not implemented: REPORT_PERIOD_KINDS is week|month|year with no day period, and no test covers the daily summary yet._
 
 ## Design System
 
@@ -793,59 +1122,82 @@ _Permission matrix: 'Ekip hesabı/yetkisi yönetme — Yalnız platform yönetic
 **Repos:** dolmus-takip
 
 Source: the "Dolmuş Takip" design system — petrol blue, Atkinson Hyperlegible Next, one light theme.
-page #F3F6F7 · surface #FFFFFF · surface-muted #E8EEF0 (amount summary panel, segmented-control track, disabled button)
+page #F3F6F7 · surface #FFFFFF · surface-muted #E8EEF0 (segmented-control track, disabled buttons and inputs, neutral and inactive badges, tab hover)
 text #0F2A33 (15.01:1 on white; ≥ 12.64:1 on every surface) · text-secondary #4B616A (≥ 5.50:1 on page, surface, surface-muted, primary-soft)
-input-border #6E838C (≥ 3.66:1, control borders) · divider #D4DEE2 (decorative only, never a form border)
-primary #0F5168 — the only brand colour, carries actions only (the one primary button of a form, links, selected tab, focus); on-primary #FFFFFF (8.76:1) · primary-hover #0A3E50 · primary-soft #E0EEF3 (support band, info notices)
+input-border #6E838C (3.66:1 on page, 3.97:1 on surface; control borders) · divider #D4DEE2 (decorative only and disabled-input borders, never an active form border)
+primary #0F5168 — the only brand colour, carries actions only (the one primary button of a form, links, selected tab and segment, focus); on-primary #FFFFFF (8.76:1) · primary-hover #0A3E50 · primary-soft #E0EEF3 (support band, info notices, selected choice row, 'Güncel' badge)
 success #14663F on #E3F3EA (6.09:1; filled badge with white text 7.00:1) · warning #8A4A00 on #FCEFD9 (6.04:1) · error #B3261E on #FCEBEA (5.67:1; white on error 6.54:1)
-focus ring: 2 px white gap + 3 px #0F5168 (≥ 8.07:1 on page and surface) · scrim #0F2A33 at 60 %
+focus ring: 2 px white gap + 3 px #0F5168 (≥ 8.07:1 on page and surface) · scrim #0F2A33 at 60 % (dialog backdrop)
 
-_WCAG AA (text ≥ 4.5:1, control borders and focus ≥ 3:1) verified by src/lib/contrast.ts unit tests, which also check that the tested values equal the src/app/globals.css tokens. Red only for errors and irreversible actions, never for balances or debts; pending vs confirmed also differ in lightness and icon (light amber vs filled green), not hue alone._
+_WCAG AA (text ≥ 4.5:1, control borders and focus ≥ 3:1) verified by src/lib/contrast.test.ts, which also checks that the tested values equal the src/app/globals.css tokens; the listed ratios were recomputed from the token values. Red only for errors and irreversible actions, never for balances or debts; pending vs confirmed also differ in lightness and icon (light amber + clock vs filled green + check), not hue alone. The owner-summary totals (ds-sum) and the amount cards (#work-summary and entry details, ds-card) use --color-surface with the card shadow. --color-scrim is defined but .ds-dialog::backdrop hard-codes the same value (rgb(15 42 51 / 0.6))._
 
 ### Typography
 
 **Repos:** dolmus-takip
 
-Font: Atkinson Hyperlegible Next (variable 200–800, SIL OFL 1.1 — src/app/fonts/OFL.txt), self-hosted through next/font/local and served from the app's own origin (CSP font-src 'self'); no third-party font service; fallback system-ui, -apple-system, "Segoe UI", sans-serif.
+Font: Atkinson Hyperlegible Next (variable 200–800, SIL OFL 1.1 — src/app/fonts/OFL.txt), self-hosted through next/font/local and served from the app's own origin (CSP font-src 'self'); no third-party font service; fallback "Atkinson Hyperlegible Next" (locally installed copy), then system-ui, -apple-system, "Segoe UI", sans-serif.
+
 Scale: helper 16/24 400 · label 18/24 600 · body/input 18/28 400 · button 18/24 700 · section 22/30 700 · page title 28/36 700 · key amount 32/40 700. Nothing below 16 px; inputs at 18 px so iOS does not zoom.
+
 Tabular numerals for amounts; Turkish formatting "6.200,00 TL"; no all-caps headings; long Turkish words wrap (overflow-wrap: break-word). The font has no ← → or ₺ glyphs: arrows in labels fall back to the system font, amounts always use "TL".
 
-_Text styles: ds-title, ds-section-title, ds-card-title, ds-label, ds-hint, ds-error-text (src/app/globals.css)._
+_Text styles in use: ds-title (page h1), ds-section-title, ds-card-title, ds-label, ds-error-text and ds-error-icon (src/app/globals.css). ds-hint (helper 16/24) and ds-amount-key (key amount 32/40) are defined but unused; helper lines use Tailwind text-base with the secondary colour and amounts text-lg. Only text-base and text-lg size utilities occur in src/app. Glyph coverage was read from the bundled font's cmap: ←, → and ₺ are missing; Turkish letters, ·, – and … are present._
 
 ### Spacing
 
 **Repos:** dolmus-takip
 
-Base unit 4 px; tokens space-1 4 · space-2 8 · space-3 12 · space-4 16 · space-6 24 · space-8 32 · space-12 48 (names match the Tailwind scale).
-Page side padding 16 px on phone, 24 px from 640 px; field groups 24 px apart, sections 32 px, cards 12 px.
-Controls ≥ 48 px (--control-min-height 3rem); primary form button ≥ 56 px (--primary-min-height 3.5rem); touch targets 48 × 48 px, standalone text links included.
+Base unit 4 px; tokens space-1 4 · space-2 8 · space-3 12 · space-4 16 · space-6 24 · space-8 32 · space-12 48 (names match the Tailwind scale; ds-* classes use the tokens, pages use the equivalent Tailwind utilities).
 
-_Above WCAG 24 px minimum by product choice._
+Page side padding 16 px on phone, 24 px from 640 px (px-4 sm:px-6); page blocks 24–32 px apart (gap-6 / gap-8); form fields 24 px apart; business, vehicle and team detail sections 40 px apart (gap-10); card lists 8–12 px apart; card padding 16 px.
+
+Controls ≥ 48 px high (--control-min-height 3rem); primary form button 56 px (--primary-min-height 3.5rem via ds-btn-lg); standalone text links 48 px high (ds-link-block, ds-btn-text).
+
+_Above the WCAG 24 px minimum target size by product choice._
 
 ### Border radius
 
 **Repos:** dolmus-takip
 
-radius-sm 6 px (badge, checkbox, plate) · radius-control 10 px (buttons, fields, segmented control) · radius-card 16 px (cards, notices, amount summary, dialog).
+radius-sm 6 px (badge, plate chip) · radius-control 10 px (buttons, fields, choice rows, segmented control, tab top corners) · radius-card 16 px (cards, notices, amount summary, support band, dialog).
 
-_Soft but not round; no pill shapes._
+_Soft but not round; no pill shapes. Segmented-control buttons use radius-control − 4 px inside their track; checkboxes and radios (ds-check) keep the native shape with the petrol accent colour._
 
 ### Component patterns
 
 **Repos:** dolmus-takip
 
-Buttons (ds-btn): primary filled petrol, one per form; secondary outlined petrol on white; text (underlined petrol) for link-like actions; danger outlined red only for deactivation and anonymisation triggers; danger-solid only inside ConfirmDialog. Disabled = surface-muted with secondary text.
-Inputs (ds-input): label above, 2 px input-border; focus = petrol border + focus ring; error = red border and an error text with an alert icon linked via aria-describedby; placeholder never replaces the label; TL unit visible.
-Choices: 2–3 short options as a segmented control (ds-seg; aria-pressed buttons such as 'Bu hafta / Bu ay / Bu yıl' and 'Kendim çalıştım / Şoför adına'); radio lists as bordered choice rows (ds-choice-row); report sections as tabs (ds-tabs: 'Kişiler / Gün gün'); role destinations use the shared persistent icon-and-text navigation.
-Cards (ds-card): white on the page background with a hairline shadow, no coloured left border; fixed order title → info → amount → status → explicit action ("Kaydı aç"); no invisible row click.
-Status (ds-badge): 'Henüz doğrulanmadı' light amber + clock · 'Teslim doğrulandı' filled green + check · 'Onay gerekmiyor' grey + dash · 'Aktif' light green + dot · 'Pasif' grey + ring · 'Güncel' petrol-soft + check.
-Notices (ds-notice): tone from background and icon (info, success, warning, error); text always color-text; the server's own error message is never shown.
-Amount summary (ds-sum): label/amount rows separated by dividers, amounts right-aligned with tabular numerals.
-Header (ds-header): plate chip (ds-plate) or username · role, and 'Çıkış'; support mode adds the sticky support band (ds-target, primary-soft).
-Modal: accessible ConfirmDialog (native dialog, ds-dialog) only for short decisions; focus returns to the trigger.
-Focus visible everywhere through one base rule; results announced to screen readers; sticky bars never hide focus.
+Buttons (ds-btn): primary filled petrol, one per form (form submits use ds-btn-lg, 56 px); secondary outlined petrol on white ('Çıkış', 'Göster', 'Yenile', list actions such as 'Kaydı aç'); text button (underlined petrol) for link-like actions ('Kaydı düzenle', 'Ekip hesapları', the privacy-notice link); danger outlined red only for the deactivation triggers 'Aracı pasifleştir', 'İşletmeyi pasifleştir', 'Hesabı pasifleştir' and 'Tüm araçlarda pasife al' ('Bu araçta pasife al' and 'Adı anonimleştir' are secondary); danger-solid only as the confirm button of those deactivation dialogs (the anonymisation dialog confirms with the primary button). Disabled = surface-muted with secondary text.
 
-_Shared components live in src/app/_components; the design-system classes live in src/app/globals.css (@layer components) and are combined with Tailwind utilities for layout. Delivery-status badge mapping: src/app/_components/status-badge.ts. Shared components: LoginForm, ConfirmDialog, LogoutButton, TeamPageHeader, VehiclePageHeader, SupportTargetHeader._
+Links (ds-link, ds-link-block): back links ('← Özet', '← Destek', '← Kayıt detayı'), 'Geçmişi gör', 'Şoförler', 'İşlem geçmişi'; standalone links are 48 px high.
+
+Inputs (ds-input): label above, 2 px input-border; focus = petrol border + focus ring; error = red border (aria-invalid) and a red error text with an alert icon linked via aria-describedby; selects carry a chevron icon; placeholders do not replace labels; money labels carry the unit ('Hasılat (TL)').
+
+Choices: 2–3 short options as a segmented control (ds-seg, aria-pressed buttons: 'Bu hafta / Bu ay / Bu yıl' on reports, 'Kendim çalıştım / Şoför adına', 'Sahip çalıştı / Şoför adına'); radio lists as bordered choice rows (ds-choice-row: 'Yetki', 'Mal sahibi şifresi / Şoför şifresi'); page sections as tabs (ds-tabs: owner nav 'Özet / Raporlar / Şoförlerim' with aria-current, report tablist 'Kişiler / Gün gün' with aria-selected). The owner summary picks its period with a 'Dönem' select.
+
+Cards (ds-card): white on the page background with a hairline shadow, no coloured left border; report, pending and person cards run title → info → amount → status badge → explicit secondary action ('Kaydı aç', 'Ayrıntıyı gör'); the driver's entry list and the staff business search make the whole card a visible link (ds-card-link: hover tint, focus ring).
+
+Status (ds-badge): 'Henüz doğrulanmadı' light amber + clock · 'Teslim doğrulandı' and 'Onaylandı' filled green + check · 'Onay gerekmiyor' grey + dash · 'Aktif' light green + dot · 'Pasif' grey + ring · 'Güncel' petrol-soft + check. The team-account list shows Aktif/Pasif as coloured text.
+
+Notices (ds-notice): tone from background and icon (info, success, warning, error); text always color-text. Screens map error codes to Turkish texts and do not show the server's message, except the login form, which falls back to it for an unmapped 4xx code.
+
+Amount summary (ds-sum): owner-summary totals as label/amount rows separated by dividers, amounts right-aligned with tabular numerals; other amount panels are ds-card blocks with justified rows.
+
+Header (ds-header): plate chip (ds-plate; '· <owner name>' on /sahip) or 'username · role', and 'Çıkış'; pages under /yonetim/araclar/:id add the support band (ds-target, primary-soft; sticky from 1024 px).
+
+Modal: ConfirmDialog (native dialog opened with showModal, ds-dialog, max 448 px) only for short decisions; cancel label defaults to 'Vazgeç'; buttons stack on phone and sit side by side from 640 px.
+
+Focus visible everywhere through one base :focus-visible rule; status changes are announced through role=status / aria-live regions.
+
+_Shared components live in src/app/_components (LoginForm, ConfirmDialog, LogoutButton, TeamPageHeader, VehiclePageHeader, SupportTargetHeader, UnsavedChangesProvider, the work-entry, report and driver components); the design-system classes live in src/app/globals.css (@layer components) and are combined with Tailwind utilities for layout. Delivery-status badge mapping: src/app/_components/status-badge.ts. The approved rule 'sticky bars never hide focus' and its implementation state are recorded in the Sticky support band focus field._
+
+### Sticky support band focus
+
+**Repos:** dolmus-takip
+
+Sticky bars never hide the focused control: on every /yonetim/araclar/:id page a keyboard user moving focus must never land on a control covered by the sticky support band.
+
+_Approved by the product owner in the Blueprint tab; matches the committed design rule 'sticky bars never hide focus' (WCAG 2.2 SC 2.4.11 Focus Not Obscured). Current implementation: SupportTargetHeader is sticky only from 1024 px (lg:sticky lg:top-0 lg:z-10); controls inside .ds-admin-content carry scroll-margin-block var(--space-6) at the top and var(--admin-nav-space) at the bottom (src/app/globals.css), which keeps them clear of the phone bottom navigation bar but reserves only 24 px, less than the band's height, at the top. No e2e test checks a focused control against the band._
 
 ### Responsive breakpoints
 
@@ -857,15 +1209,15 @@ _Shared components live in src/app/_components; the design-system classes live i
 - lg 1024 — staff side menu / tables
 - xl 1280 — content capped at ~1120 px
 
-_Breakpoints are visual only; no device-based permissions._
+_Decided by the product owner in the Blueprint tab: the committed breakpoints stay as the target, and the tablet and desktop layouts are built in a separate task that revisits the screens and their tests. Current code, the gap that task closes: every authenticated page uses the shared shell (.ds-admin-shell through TeamPageShell for staff and VehiclePageShell for owner and driver), capped at --content-max-width 70rem (1120 px); from 1024 px a 13.5rem sticky side menu sits beside the content, below 1024 px the same navigation is a fixed bottom bar (tests/e2e/role-navigation.spec.ts at 320, 390 and 1280 px). The content column stays at --form-max-width 35rem (560 px), except the TeamPageShell wide option (/yonetim, /yonetim/ekip, /yonetim/islem-gecmisi), which drops that cap from 1024 px; the admin search puts its status filter beside the query from 1024 px. Not implemented: md 768 two-column summary cards, staff tables (no table element in src/app) and any 768 px or 1280 px media query. Login pages stay at 30rem (480 px). sm 640 refinements in code: shell and page side padding 24 px, panel padding, dialog buttons side by side. Breakpoints are visual only; no device-based permissions._
 
 ### Animation
 
 **Repos:** dolmus-takip
 
-No decorative animation, carousels or charts in v1. Only 120 ms colour transitions on buttons, tabs, cards and segmented controls; prefers-reduced-motion turns them off. Main actions remain usable at 200% zoom and enlarged fonts.
+No decorative animation, carousels or charts in v1. Only 120 ms colour transitions on buttons, segmented-control buttons and link cards, plus a 120 ms chevron rotation on the expandable breakdown card; tabs and plain cards have none; prefers-reduced-motion turns them off (0.01 ms). 200% zoom is checked on the login screen.
 
-_DESIGN §3 'Responsive yerleşim ve hareket'._
+_Transitions in src/app/globals.css: .ds-btn, .ds-seg-btn, .ds-card-link (colour) and details.ds-card > summary::after (transform). The committed design also expects main actions to stay usable at 200% zoom and enlarged fonts everywhere; in code this is backed by one e2e check of the login screen at 640×1136 with deviceScaleFactor 2 (tests/e2e/login-accessibility.spec.ts) and by 320 px no-horizontal-scroll checks in ten e2e specs; enlarged system fonts are not tested._
 
 ## Framework Config
 
@@ -873,7 +1225,7 @@ _DESIGN §3 'Responsive yerleşim ve hareket'._
 
 **Repos:** dolmus-takip
 
-/* src/app/globals.css (Tailwind CSS 4.3.3 via @tailwindcss/postcss) */
+/* src/app/globals.css (Tailwind CSS 4.3.3 via @tailwindcss/postcss 4.3.3; postcss.config.mjs has only that plugin, no tailwind.config) */
 @import "tailwindcss";
 
 :root { /* design tokens */
@@ -883,9 +1235,10 @@ _DESIGN §3 'Responsive yerleşim ve hareket'._
   shadow: --shadow-card, --shadow-overlay, --focus-ring; size: --control-min-height, --primary-min-height, --form-max-width, --login-max-width, --content-max-width;
   icons: --ds-icon-* (data: SVG masks; CSP img-src allows data:)
 }
-@layer base { body: page colour, Atkinson 18/28, overflow-wrap: break-word; one :focus-visible ring for a, button, input, select, textarea, summary, [tabindex] }
-@layer components { ds-btn(-primary|-secondary|-text|-danger|-danger-solid|-lg), ds-link, ds-input, ds-check, ds-check-label, ds-choice-row, ds-seg / ds-seg-btn, ds-tabs / ds-tab, ds-card(-link), ds-sum, ds-notice(-info|-success|-warning|-error|-noicon), ds-badge(-pending|-confirmed|-neutral|-active|-inactive|-current), ds-plate, ds-header, ds-target, ds-dialog, text styles }
+@layer base { html text-size-adjust 100%; body: page colour, Atkinson 18/28, overflow-wrap: break-word; one :focus-visible ring for a, button, input, select, textarea, summary, [tabindex]; checkbox/radio accent-color petrol; ::selection primary-soft }
+@media (prefers-reduced-motion: reduce) { transitions and animations 0.01 ms }
+@layer components { ds-btn(-primary|-secondary|-text|-danger|-danger-solid|-lg), ds-link, ds-link-block, ds-input, ds-check, ds-check-label, ds-choice-row, ds-seg / ds-seg-btn, ds-tabs / ds-tab, ds-card(-link), ds-sum / ds-sum-row / ds-sum-amount, ds-notice(-info|-success|-warning|-error|-noicon), ds-badge(-pending|-confirmed|-neutral|-active|-inactive|-current), ds-plate, ds-header / ds-header-who / ds-header-role, ds-target, ds-dialog, text styles ds-title, ds-section-title, ds-card-title, ds-label, ds-hint, ds-amount-key, ds-error-text, ds-error-icon }
 
-/* src/app/layout.tsx — next/font/local loads src/app/fonts/AtkinsonHyperlegibleNext-Variable.woff2 as --font-atkinson on <html>. */
+/* src/app/layout.tsx — next/font/local loads src/app/fonts/AtkinsonHyperlegibleNext-Variable.woff2 (weight 200 800, display swap) as --font-atkinson on <html lang="tr">. */
 
-_Token names are unchanged from the first version, so components keep reading var(--…); Tailwind utilities remain for layout (flex, gap, margins, widths) and sit above the component layer. No Tailwind @theme mapping exists in src._
+_Token names are unchanged from the first version, so components keep reading var(--…); Tailwind utilities remain for layout (flex, gap, margins, widths) and sit above the component layer. No Tailwind @theme block exists in src, so the tokens are not exposed as Tailwind theme utilities; pages reference them through arbitrary values such as max-w-[var(--form-max-width)] and text-[var(--color-text-secondary)]._

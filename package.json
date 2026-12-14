@@ -17,6 +17,7 @@
     "test:release-ops": "vitest run --project release-ops",
     "test:e2e": "next build && node scripts/prepare-standalone.ts && playwright test",
     "quality-gate": "node scripts/quality-gate.ts",
+    "test": "npm run quality-gate",
     "db:init": "node --env-file-if-exists=.env scripts/db-init.ts",
     "db:generate": "drizzle-kit generate",
     "db:seed-dev": "node --env-file-if-exists=.env scripts/db-seed-dev.ts",

@@ -88,6 +88,28 @@ describe("GET /api/healthz", () => {
     expect(response.headers.getSetCookie()).toEqual([]);
   });
 
+  it("yanıt önbelleğe alınmaz: Cache-Control no-store içerir; public, max-age, s-maxage içermez ve iki ardışık çağrıda aynıdır", () => {
+    // Direktif ADLARI karşılaştırılır: alt dize araması `s-maxage` ile
+    // `max-age`'i karıştırır ve sıra/ek direktif farkında yanılır.
+    const directiveNames = (value: string): string[] =>
+      value
+        .split(",")
+        .map((directive) => (directive.split("=")[0] ?? "").trim().toLowerCase());
+
+    const first = healthzRoute().headers.get("cache-control");
+    const second = healthzRoute().headers.get("cache-control");
+
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
+    for (const value of [first, second]) {
+      const names = directiveNames(value as string);
+      expect(names).toContain("no-store");
+      expect(names).not.toContain("public");
+      expect(names).not.toContain("max-age");
+      expect(names).not.toContain("s-maxage");
+    }
+  });
+
   it("DB ve oturum koduna dokunmaz; DB dosyası yokken 200 döner ve dosya oluşmaz", async () => {
     const response = healthzRoute();
 

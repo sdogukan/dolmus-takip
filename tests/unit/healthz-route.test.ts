@@ -1,7 +1,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vitest";
 import { GET as healthzRoute } from "../../src/app/api/healthz/route";
 
 /**
@@ -41,12 +49,24 @@ const PACKAGE_VERSION: unknown = JSON.parse(
 
 /**
  * GET /api/healthz — herkese açık, oturumsuz, DB'siz sağlık ucu. Gövde tam
- * olarak `{status, version}`; `request_id` veya başka alan taşımaz.
+ * olarak `{status, version, uptimeSeconds}`; `request_id` veya başka alan
+ * taşımaz. `uptimeSeconds` = `Math.floor(process.uptime())`, her çağrıda.
  */
 describe("GET /api/healthz", () => {
   let dir: string;
   let dbPath: string;
   const originalDbPath = process.env.DOLMUS_DB_PATH;
+  let uptimeSpy: MockInstance<typeof process.uptime> | undefined;
+
+  /** `process.uptime`'ı sırayla verilen değerlerle taklit eder; afterEach geri alır. */
+  const mockUptime = (
+    ...values: number[]
+  ): MockInstance<typeof process.uptime> => {
+    const spy = vi.spyOn(process, "uptime");
+    for (const value of values) spy.mockReturnValueOnce(value);
+    uptimeSpy = spy;
+    return spy;
+  };
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "dolmus-takip-healthz-"));
@@ -56,18 +76,69 @@ describe("GET /api/healthz", () => {
   });
 
   afterEach(() => {
+    // vi.clearAllMocks spy'ı geri almaz; taklit edilen süre sonraki teste sızmasın.
+    uptimeSpy?.mockRestore();
+    uptimeSpy = undefined;
     if (originalDbPath === undefined) delete process.env.DOLMUS_DB_PATH;
     else process.env.DOLMUS_DB_PATH = originalDbPath;
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it("200 ve tam olarak {status:'ok', version} döner (request_id yok)", async () => {
+  it("200 ve tam olarak {status:'ok', version, uptimeSeconds} döner (request_id yok)", async () => {
+    mockUptime(3725.9);
+
     const response = healthzRoute();
 
     expect(response.status).toBe(200);
     const body: unknown = await response.json();
-    expect(body).toStrictEqual({ status: "ok", version: PACKAGE_VERSION });
-    expect(Object.keys(body as object).sort()).toEqual(["status", "version"]);
+    expect(body).toStrictEqual({
+      status: "ok",
+      version: PACKAGE_VERSION,
+      uptimeSeconds: 3725,
+    });
+    expect(Object.keys(body as object).sort()).toEqual([
+      "status",
+      "uptimeSeconds",
+      "version",
+    ]);
+  });
+
+  it("uptimeSeconds süreç çalışma süresinin aşağı yuvarlanmış tam sayısıdır", async () => {
+    const spy = mockUptime(3725.9, 0.4, 59.999);
+
+    const values: unknown[] = [];
+    for (let call = 0; call < 3; call += 1) {
+      const body = (await healthzRoute().json()) as { uptimeSeconds: unknown };
+      values.push(body.uptimeSeconds);
+    }
+
+    expect(values).toEqual([3725, 0, 59]);
+    expect(spy).toHaveBeenCalledTimes(3);
+  });
+
+  it("uptimeSeconds her çağrıda yeniden hesaplanır (modül yüklenirken sabitlenmez)", async () => {
+    const spy = mockUptime(10.5, 12.7);
+
+    const first = (await healthzRoute().json()) as { uptimeSeconds: unknown };
+    const second = (await healthzRoute().json()) as { uptimeSeconds: unknown };
+
+    expect(first.uptimeSeconds).toBe(10);
+    expect(second.uptimeSeconds).toBe(12);
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it("taklitsiz uptimeSeconds negatif olmayan bir tam sayıdır ve gerçek süreç süresiyle uyumludur", async () => {
+    expect(vi.isMockFunction(process.uptime)).toBe(false);
+
+    const before = Math.floor(process.uptime());
+    const body = (await healthzRoute().json()) as { uptimeSeconds: unknown };
+    const after = Math.floor(process.uptime());
+
+    expect(typeof body.uptimeSeconds).toBe("number");
+    expect(Number.isInteger(body.uptimeSeconds)).toBe(true);
+    expect(body.uptimeSeconds).toBeGreaterThanOrEqual(0);
+    expect(body.uptimeSeconds).toBeGreaterThanOrEqual(before);
+    expect(body.uptimeSeconds).toBeLessThanOrEqual(after);
   });
 
   it("version kök package.json'ın version alanına eşittir", async () => {
@@ -111,12 +182,15 @@ describe("GET /api/healthz", () => {
   });
 
   it("DB ve oturum koduna dokunmaz; DB dosyası yokken 200 döner ve dosya oluşmaz", async () => {
+    mockUptime(42.5);
+
     const response = healthzRoute();
 
     expect(response.status).toBe(200);
     expect(await response.json()).toStrictEqual({
       status: "ok",
       version: PACKAGE_VERSION,
+      uptimeSeconds: 42,
     });
     expect(touched.getAppDb).not.toHaveBeenCalled();
     expect(touched.resolveSession).not.toHaveBeenCalled();

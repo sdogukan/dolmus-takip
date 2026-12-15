@@ -265,7 +265,7 @@ _An independent timer detects event-loop freezes; the last item is the product o
 
 None for now — no external health check and no team alert channel; only the local 30 s systemd health timer
 
-_Product owner answer: not needed for now. The local timer stops together with the machine, so a full machine outage is not detected automatically. The health endpoints stay closed to the outside: deploy/caddy/Caddyfile (matcher @health on /api/v1/health and /api/v1/health/*) answers 404 to every external request before the maintenance gate and reverse_proxy, asserted by tests/unit/deploy-config.test.ts. If an external probe is added later (e.g. on /api/v1/health/live), that Caddy block must change as well; the application code itself does not._
+_Product owner answer: not needed for now. The local timer stops together with the machine, so a full machine outage is not detected automatically. The /api/v1/health endpoints stay closed to the outside: deploy/caddy/Caddyfile (matcher @health on /api/v1/health and /api/v1/health/*) answers 404 to every external request before the maintenance gate and reverse_proxy, asserted by tests/unit/deploy-config.test.ts. The public GET /api/healthz (status and version only; see the field API Endpoint List) is a separate path outside that block and sets up no external monitor; this decision is unchanged (task requirement). If an external probe is added later (e.g. on /api/v1/health/live), that Caddy block must change as well; the application code itself does not._
 
 ## CI/CD
 

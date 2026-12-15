@@ -535,5 +535,3 @@ _Product owner accepted the proposed technical path as-is (F8 + F16: people.full
 - ADR-003: Vehicle/role session separate from the person who actually worked — plate + two passwords, driver picked from list is not an identity proof; personal staff accounts with real actor audit
 
 _Three ADR files in docs/architecture-decision-records (001-tek-makine, 002-kayit-butunlugu, 003-kimlik-ve-yetki); ADR-002 and ADR-003 record that the product owner accepted K1–K8 on 2026-09-17 and that K9 versions were fixed by evidence. Product decisions K1–K9 are referenced by id in code comments and these docs._
-
-- Elle eklenen ikinci not (Blueprint dev testi G): bu satır Dijji dışından eklendi.

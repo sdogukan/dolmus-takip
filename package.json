@@ -28,7 +28,8 @@
     "perf:reports": "node --import ./scripts/lib/ts-resolver.mjs scripts/report-query-plan.ts",
     "load:seed": "node --import ./scripts/lib/ts-resolver.mjs scripts/load-seed.ts",
     "load:run": "node --import ./scripts/lib/ts-resolver.mjs scripts/load-run.ts",
-    "integrity:check": "node scripts/integrity-check.ts"
+    "integrity:check": "node scripts/integrity-check.ts",
+    "health:check": "node scripts/check-health.mjs"
   },
   "dependencies": {
     "next": "16.3.5",

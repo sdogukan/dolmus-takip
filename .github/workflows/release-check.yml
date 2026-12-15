@@ -1,7 +1,10 @@
 name: Release check
-# Manual only: runs the quality gate on demand before a release.
+# Runs the quality gate on demand and for every version tag (v*).
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
 jobs:
   quality-gate:
     runs-on: ubuntu-latest

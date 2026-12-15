@@ -321,3 +321,5 @@ dosyasını açıp temizler.
 Bu satır DIJJI dev testi için eklendi (kapatılan PR testi).
 
 Bu satır DIJJI dev testi için eklendi (yayın başarısız sonra başarılı testi).
+
+Sorularınız için GitHub Issues'u kullanabilirsiniz: https://github.com/sdogukan/dolmus-takip/issues

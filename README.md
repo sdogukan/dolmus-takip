@@ -54,6 +54,7 @@ sessizce bir varsayılana düşmez.
 | `npm run release:build` | Yayın arşivi + manifest üretir (bkz. aşağıdaki "Yayın çıktısı" bölümü). Çalışma ağacı kirliyse (`git status --porcelain` boş değilse) `exit 1` ile durur; `--allow-dirty` yoktur. Derlemeden ÖNCE kalite kapısının bu commit'in ağacı için geçtiğini ister (S6.1 AC3): geçerli `.quality-gate` kaydı varsa kapıyı yeniden çalıştırmaz ve bunu yazar; yoksa `typecheck`/`lint`/`test:unit`/`test:integration`/`test:release-ops`'u **kendi içinde** tam çalıştırır — doğrudan, CI dışında çağrıldığında da testleri atlamaz. |
 | `npm run release:verify -- <tar.gz yolu>` | Üretilen arşivi temiz bir ortamda (geçici dizin/DB/port) açar, `db:init` ile şema kurar, standalone sunucuyu başlatıp `/api/v1/health/live`'dan 200 alır. |
 | `npm run ci:local` | GitHub Actions `verify` job'ının adımlarını AYNI sırada yerelde çalıştırır (`scripts/ci-steps.json` — tek kaynak): quality-gate (typecheck → lint → unit → integration → release-ops) → release (meta-test) → e2e → release:build → release:verify. İlk hatada durur, her adımın çıkış kodunu raporlar. (Ayrı bir "build" adımı yoktur — `e2e` kendi `next build`'ini zaten çalıştırır.) |
+| `npm run health:check <adres>` | Verilen adresteki çalışan sunucunun sağlık kontrolünü, herkese açık `GET /api/healthz` ucunu çağırarak yapar. |
 
 Testler repo kökünde `npm run quality-gate` ile çalıştırılır.
 

@@ -1,17 +1,19 @@
 /**
  * Herkese açık canlılık ucu: oturum İSTEMEZ, isteği okumaz, DB'ye dokunmaz
- * ve her zaman 200 döner. Gövde tam olarak `{ pong: true }`.
+ * ve her zaman 200 döner. Gövde tam olarak `{ pong: true, time }`: `time`
+ * sunucu saatinin UTC ISO 8601 metnidir (`new Date().toISOString()`,
+ * milisaniyeli ve `Z` son ekli; `/api/v1/status` `serverTime` ile aynı
+ * üretim) ve her çağrıda yeniden hesaplanır. `request_id` veya başka bir
+ * alan gövdeye GİRMEZ; bu yüzden `jsonSuccessResponse` kullanılmaz.
  *
  * `/api/v1` dışındadır (`../healthz/route.ts` ve `../version/route.ts` ile
  * aynı yerleşim).
- *
- * Not: gövde sabittir; istemciler yalnız HTTP durumuna bakmalıdır.
  */
 import { NextResponse } from "next/server";
 
 export function GET(): Response {
   return NextResponse.json(
-    { pong: true },
+    { pong: true, time: new Date().toISOString() },
     {
       status: 200,
       headers: {

@@ -4,6 +4,8 @@
  *
  * `/api/v1` dışındadır (`../healthz/route.ts` ve `../version/route.ts` ile
  * aynı yerleşim).
+ *
+ * Not: gövde sabittir; istemciler yalnız HTTP durumuna bakmalıdır.
  */
 import { NextResponse } from "next/server";
 

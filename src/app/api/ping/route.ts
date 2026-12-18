@@ -11,15 +11,15 @@
  */
 import { NextResponse } from "next/server";
 
+/** Her yanıtta aynı başlıklar; `NextResponse.json` bunları yeni bir `Headers` nesnesine kopyalar. */
+const PING_HEADERS = {
+  "Content-Type": "application/json",
+  "Cache-Control": "private, no-store",
+} as const;
+
 export function GET(): Response {
   return NextResponse.json(
     { pong: true, time: new Date().toISOString() },
-    {
-      status: 200,
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "private, no-store",
-      },
-    },
+    { status: 200, headers: PING_HEADERS },
   );
 }

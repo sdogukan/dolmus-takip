@@ -17,9 +17,11 @@ const PING_HEADERS = {
   "Cache-Control": "private, no-store",
 } as const;
 
+/** Yanıt gövdesi; `time` her çağrıda yeniden okunur, modül yüklenirken sabitlenmez. */
+function createPingBody(): { pong: true; time: string } {
+  return { pong: true, time: new Date().toISOString() };
+}
+
 export function GET(): Response {
-  return NextResponse.json(
-    { pong: true, time: new Date().toISOString() },
-    { status: 200, headers: PING_HEADERS },
-  );
+  return NextResponse.json(createPingBody(), { status: 200, headers: PING_HEADERS });
 }

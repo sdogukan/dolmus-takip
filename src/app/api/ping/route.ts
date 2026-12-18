@@ -18,10 +18,10 @@ const PING_HEADERS = {
 } as const;
 
 /** Yanıt gövdesi; `time` her çağrıda yeniden okunur, modül yüklenirken sabitlenmez. */
-function buildPingBody(): { pong: true; time: string } {
+function createPingBody(): { pong: true; time: string } {
   return { pong: true, time: new Date().toISOString() };
 }
 
 export function GET(): Response {
-  return NextResponse.json(buildPingBody(), { status: 200, headers: PING_HEADERS });
+  return NextResponse.json(createPingBody(), { status: 200, headers: PING_HEADERS });
 }

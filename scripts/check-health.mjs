@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Operator check: calls the public health endpoint and exits non-zero when it is not healthy.
 // Usage: node scripts/check-health.mjs https://example.com
+const LIMIT_MS = 15_000;
 const base = process.argv[2];
 if (!base) {
   console.error('usage: node scripts/check-health.mjs <base-url>');
@@ -8,7 +9,7 @@ if (!base) {
 }
 const url = new URL('/api/healthz', base);
 // One budget for the whole wait: response headers AND the body share this signal.
-const signal = AbortSignal.timeout(15_000);
+const signal = AbortSignal.timeout(LIMIT_MS);
 let res;
 let body;
 try {

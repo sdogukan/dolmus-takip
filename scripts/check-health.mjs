@@ -20,7 +20,7 @@ try {
   });
 } catch (err) {
   if (!signal.aborted) throw err;
-  console.error(`health check timed out: no complete response from ${url} within 15 s`);
+  console.error(`health check timed out: no complete response from ${url} within ${LIMIT_MS / 1000} s`);
   process.exit(1);
 }
 console.log(JSON.stringify({ status: res.status, body }));

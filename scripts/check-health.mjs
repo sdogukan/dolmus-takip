@@ -6,7 +6,21 @@ if (!base) {
   console.error('usage: node scripts/check-health.mjs <base-url>');
   process.exit(2);
 }
-const res = await fetch(new URL('/api/healthz', base), { cache: 'no-store' });
-const body = await res.json().catch(() => ({}));
+const url = new URL('/api/healthz', base);
+// One budget for the whole wait: response headers AND the body share this signal.
+const signal = AbortSignal.timeout(15_000);
+let res;
+let body;
+try {
+  res = await fetch(url, { cache: 'no-store', signal });
+  body = await res.json().catch((err) => {
+    if (signal.aborted) throw err;
+    return {};
+  });
+} catch (err) {
+  if (!signal.aborted) throw err;
+  console.error(`health check timed out: no complete response from ${url} within 15 s`);
+  process.exit(1);
+}
 console.log(JSON.stringify({ status: res.status, body }));
 process.exit(res.ok && body.status === 'ok' ? 0 : 1);

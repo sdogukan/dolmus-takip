@@ -68,6 +68,9 @@ Plaka
 
 [            Giriş yap             ]
 
+Şifreni unuttuysan hesabını açan
+ekipten yenisini iste.
+
 Giriş yapamıyorsan hesabını açan
 ekipten yardım al.
 
@@ -83,10 +86,11 @@ Kullanıcı adı
 Şifre
 [ •••••••••              ] [ Göster ]
 [            Giriş yap             ]
-(same help text and privacy-notice link)
+(same help text and privacy-notice link;
+ no forgotten-password note)
 ```
 
-_Notation in all wireframes: [ … ] button or input, ‹ … › status badge, +--+ card or panel, plain lines are text or links. Mobile layout; on wide screens the same centred column, max 480 px (max-w-[30rem]). LoginForm (src/app/_components/login-form.tsx): title 'Dolmuş Takip' (ds-title) with the subtitle only on the vehicle variant; 'Göster' is a separate secondary button beside the password field (aria-pressed, switches to 'Gizle'); 'Giriş yap' is the full-width 56 px primary button; the help text is centred secondary text; PrivacyNoticeLink is a text button._
+_Notation in all wireframes: [ … ] button or input, ‹ … › status badge, +--+ card or panel, plain lines are text or links. Mobile layout; on wide screens the same centred column, max 480 px (max-w-[30rem]). LoginForm (src/app/_components/login-form.tsx): title 'Dolmuş Takip' (ds-title) with the subtitle only on the vehicle variant; 'Göster' is a separate secondary button beside the password field (aria-pressed, switches to 'Gizle'); 'Giriş yap' is the full-width 56 px primary button; the help text is centred secondary text; the forgotten-password note above it (vehicle variant only) looks the same; PrivacyNoticeLink is a text button._
 
 ### Araç girişi — notes
 
@@ -104,7 +108,9 @@ Staff variant (/yonetim/giris): title 'Ekip girişi', no subtitle, fields 'Kulla
 
 Both variants show the help text and the privacy-notice link (S1.6 AC7).
 
-_Implemented in the shared LoginForm; texts from VEHICLE_LOGIN_RESULT_MESSAGES, VEHICLE_LOGIN_FIELD_MESSAGES, PLATFORM_LOGIN_RESULT_MESSAGES, PLATFORM_LOGIN_FIELD_MESSAGES and LOGIN_HELP_TEXT in src/lib/messages.ts; plate validation in src/lib/plate.ts (validatePlate, normalizePlate) called by the vehicle-login use case._
+Vehicle variant only (task requirement): 'Şifreni unuttuysan hesabını açan ekipten yenisini iste.' sits directly below 'Giriş yap' and above the unchanged help text (wording and order user-approved). It is plain text, not a link or button, and takes no focus. It is always shown: tying it to an error or to the typed plate could reveal whether a plate is registered.
+
+_Implemented in the shared LoginForm; texts from VEHICLE_LOGIN_RESULT_MESSAGES, VEHICLE_LOGIN_FIELD_MESSAGES, PLATFORM_LOGIN_RESULT_MESSAGES, PLATFORM_LOGIN_FIELD_MESSAGES, LOGIN_HELP_TEXT and VEHICLE_FORGOT_PASSWORD_TEXT (passed only by src/app/giris/page.tsx) in src/lib/messages.ts; plate validation in src/lib/plate.ts (validatePlate, normalizePlate) called by the vehicle-login use case._
 
 ### Şoför günlük kayıt — wireframe
 

@@ -5,6 +5,7 @@ const LIMIT_MS = 15_000;
 const base = process.argv[2];
 if (!base) {
   console.error('usage: node scripts/check-health.mjs <base-url>');
+  console.error('example: node scripts/check-health.mjs https://example.com');
   process.exit(2);
 }
 const url = new URL('/api/healthz', base);

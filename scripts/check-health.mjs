@@ -24,5 +24,5 @@ try {
   console.error(`health check timed out: no complete response from ${url} within ${LIMIT_MS / 1000} s`);
   process.exit(1);
 }
-console.log(JSON.stringify({ status: res.status, body }));
+console.log(JSON.stringify({ status: res.status, body, url: url.href }));
 process.exit(res.ok && body.status === 'ok' ? 0 : 1);

@@ -139,9 +139,13 @@ describe('check-health: completed responses', () => {
   });
 });
 
-test('no argument: unchanged usage message, exit 2', async () => {
+test('no argument: usage line then example line on stderr, exit 2', async () => {
   const result = await runScript();
   assert.equal(result.code, 2);
   assert.equal(result.stdout, '');
-  assert.equal(result.stderr, 'usage: node scripts/check-health.mjs <base-url>\n');
+  assert.equal(
+    result.stderr,
+    'usage: node scripts/check-health.mjs <base-url>\n' +
+      'example: node scripts/check-health.mjs https://example.com\n',
+  );
 });

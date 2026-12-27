@@ -117,6 +117,11 @@ async function assertActiveElementHasVisibleFocus(page: Page): Promise<void> {
   ).toBe(true);
 }
 
+// Metinler `../../src/lib/messages.ts`'ten alınmaz: ekranda görünen yazı
+// kabul kriterindeki cümleyle birebir karşılaştırılır.
+const HELP_TEXT = "Giriş yapamıyorsan hesabını açan ekipten yardım al.";
+const FORGOT_PASSWORD_TEXT = "Şifreni unuttuysan hesabını açan ekipten yenisini iste.";
+
 for (const variant of VARIANTS) {
   test.describe(`${variant.label} — erişilebilirlik ve zaman aşımı sağlamlığı`, () => {
     test("320×568 viewport'ta yatay kaydırma yok ve tüm etkileşimli öğeler görünür", async ({
@@ -397,5 +402,88 @@ test.describe("araç girişi (/giris) — yanlış şifreye özgü kural", () =>
     await expect(formAlert).toHaveText("Plaka veya şifre yanlış.");
     await expect(page.getByLabel("Plaka")).toHaveValue(plate);
     await expect(page).toHaveURL(/\/giris$/);
+  });
+});
+
+test.describe("şifresini unutanlara bilgi yazısı", () => {
+  test("araç girişinde formun hemen altında, yardım yazısının hemen üstünde durur", async ({
+    page,
+  }) => {
+    await page.goto("/giris");
+
+    const note = page.getByText(FORGOT_PASSWORD_TEXT, { exact: true });
+    await expect(note).toBeVisible();
+    await expect(page.locator("form + *")).toHaveText(FORGOT_PASSWORD_TEXT);
+    await expect(page.locator("form + * + *")).toHaveText(HELP_TEXT);
+    // Form gönder düğmesiyle biter; yani yazı düğmenin hemen altındadır.
+    await expect(page.locator("form > :last-child")).toHaveText("Giriş yap");
+
+    const submitBox = await submitButtonOf(page).boundingBox();
+    const noteBox = await note.boundingBox();
+    const helpBox = await page.getByText(HELP_TEXT, { exact: true }).boundingBox();
+    expect(noteBox!.y).toBeGreaterThanOrEqual(submitBox!.y + submitBox!.height);
+    expect(helpBox!.y).toBeGreaterThanOrEqual(noteBox!.y + noteBox!.height);
+  });
+
+  test("ortalı, 16/24 ve ikincil metin rengindedir", async ({ page }) => {
+    await page.goto("/giris");
+
+    const note = page.getByText(FORGOT_PASSWORD_TEXT, { exact: true });
+    await expect(note).toHaveCSS("text-align", "center");
+    await expect(note).toHaveCSS("font-size", "16px");
+    await expect(note).toHaveCSS("line-height", "24px");
+    // `--color-text-secondary` (#4b616a, `../../src/app/globals.css`).
+    await expect(note).toHaveCSS("color", "rgb(75, 97, 106)");
+  });
+
+  test("bağlantı ya da düğme değildir ve Tab ile odak almaz", async ({ page }) => {
+    await page.goto("/giris");
+
+    const note = page.getByText(FORGOT_PASSWORD_TEXT, { exact: true });
+    await expect(note).toBeVisible();
+    expect(
+      await note.evaluate(
+        (el) => el.closest("a, button, [role], [tabindex]") === null && el.childElementCount === 0,
+      ),
+    ).toBe(true);
+
+    // Gönder düğmesinden sonraki Tab durağı, iki yazıyı da atlayıp
+    // aydınlatma metni bağlantısına gider.
+    await submitButtonOf(page).focus();
+    await page.keyboard.press("Tab");
+    await expect(page.locator("main a")).toBeFocused();
+  });
+
+  test("320 px genişlikte yatay kaydırma olmadan tamamı okunur", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/giris");
+
+    const note = page.getByText(FORGOT_PASSWORD_TEXT, { exact: true });
+    await expect(note).toBeVisible();
+    const layout = await note.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const text = range.getBoundingClientRect();
+      return {
+        pageScrollWidth: document.scrollingElement?.scrollWidth ?? Infinity,
+        textLeft: text.left,
+        textRight: text.right,
+        clippedX: el.scrollWidth > el.clientWidth,
+        clippedY: el.scrollHeight > el.clientHeight,
+      };
+    });
+    expect(layout.pageScrollWidth).toBeLessThanOrEqual(320);
+    expect(layout.textLeft).toBeGreaterThanOrEqual(0);
+    expect(layout.textRight).toBeLessThanOrEqual(320);
+    expect(layout.clippedX).toBe(false);
+    expect(layout.clippedY).toBe(false);
+  });
+
+  test("ekip girişinde görünmez; formdan sonra yalnız yardım yazısı gelir", async ({ page }) => {
+    await page.goto("/yonetim/giris");
+
+    await expect(page.locator("form + *")).toHaveText(HELP_TEXT);
+    await expect(page.locator("form + * + *")).toHaveCount(0);
+    await expect(page.getByText("Şifreni unuttuysan")).toHaveCount(0);
   });
 });

@@ -5,9 +5,11 @@ import {
   formatAppVersionLabel,
   formatUptimeLabel,
   getErrorMessage,
+  LOGIN_HELP_TEXT,
   PERSON_ANONYMIZE_MESSAGES,
   PRIVACY_NOTICE,
   WORK_ENTRY_MESSAGES,
+  VEHICLE_FORGOT_PASSWORD_TEXT,
   VEHICLE_LOGIN_FIELD_MESSAGES,
   VEHICLE_LOGIN_RESULT_MESSAGES,
 } from "./messages";
@@ -39,6 +41,15 @@ describe("messages", () => {
     );
     expect(ERROR_CODE_MESSAGES.ORIGIN_INVALID).toBe(
       "Bu işlem için erişimin yok.",
+    );
+  });
+
+  it("giriş ekranlarının yardım ve şifre unutma metinleri birebir taşınır", () => {
+    expect(VEHICLE_FORGOT_PASSWORD_TEXT).toBe(
+      "Şifreni unuttuysan hesabını açan ekipten yenisini iste.",
+    );
+    expect(LOGIN_HELP_TEXT).toBe(
+      "Giriş yapamıyorsan hesabını açan ekipten yardım al.",
     );
   });
 

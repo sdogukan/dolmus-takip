@@ -16,7 +16,8 @@
  * silmez, 401/422/429/ağ hatası ayrımı, hata `role="alert"`) DEĞİŞMEDEN
  * iki varyanta (araç `../giris/page.tsx`, ekip `../yonetim/giris/page.tsx`)
  * PROP'LARLA sunulur — varyanta özgü olan yalnız: başlık/alt başlık/yardım
- * metni, kimlik alanının etiketi/`autoComplete`/JSON gövde anahtarı, uç
+ * metni, şifresini unutanlara bilgi yazısı (`forgotPasswordText` — yalnız
+ * araç girişi verir), kimlik alanının etiketi/`autoComplete`/JSON gövde anahtarı, uç
  * (`endpoint`), "kullanıcı adı/plaka yanlış" mesajının TAM metni
  * (`invalidCredentialsMessage` — araç ve ekip için FARKLI, bkz.
  * `../../lib/messages.ts` `VEHICLE_LOGIN_RESULT_MESSAGES.invalidCredentials`
@@ -78,6 +79,9 @@ export interface LoginFormProps {
   heading: string;
   subheading?: string;
   helpText?: string;
+  /** Formun hemen altında, `helpText`'ten önce gösterilen sabit bilgi yazısı;
+   * verilmezse hiçbir öğe render edilmez. */
+  forgotPasswordText?: string;
   /** Örn. "/api/v1/auth/vehicle-login" veya "/api/v1/auth/platform-login". */
   endpoint: string;
   identifierField: LoginFormIdentifierField;
@@ -146,6 +150,7 @@ export function LoginForm({
   heading,
   subheading,
   helpText,
+  forgotPasswordText,
   endpoint,
   identifierField,
   invalidCredentialsMessage,
@@ -426,6 +431,11 @@ export function LoginForm({
         </button>
       </form>
 
+      {forgotPasswordText && (
+        <p className="break-words text-center text-base text-[var(--color-text-secondary)]">
+          {forgotPasswordText}
+        </p>
+      )}
       {helpText && (
         <p className="break-words text-center text-base text-[var(--color-text-secondary)]">
           {helpText}

@@ -271,6 +271,14 @@ export const LOGIN_HELP_TEXT =
   "Giriş yapamıyorsan hesabını açan ekipten yardım al.";
 
 /**
+ * Yalnız araç girişinde (`../app/giris/page.tsx`) gösterilir; ekip girişi bu
+ * metni kullanmaz. Sabit ve koşulsuzdur: hata durumuna ya da girilen plakaya
+ * bağlanırsa plakanın kayıtlı olup olmadığını ele verebilir.
+ */
+export const VEHICLE_FORGOT_PASSWORD_TEXT =
+  "Şifreni unuttuysan hesabını açan ekipten yenisini iste.";
+
+/**
  * Uygulamanın çalışma süresi metni; en büyük tam birimle, aşağı yuvarlanır:
  * 60 sn altı "1 dakikadan kısa süredir çalışıyor", 1–59 dk "N dakikadır",
  * 1–23 sa "N saattir", 1 gün ve üstü "N gündür çalışıyor". Geçersiz değer

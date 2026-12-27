@@ -5,6 +5,7 @@ import { APP_VERSION } from "../../lib/app-version";
 import {
   formatAppVersionLabel,
   LOGIN_HELP_TEXT,
+  VEHICLE_FORGOT_PASSWORD_TEXT,
   VEHICLE_LOGIN_RESULT_MESSAGES,
 } from "../../lib/messages";
 import { readReadyVersionInfo } from "./ready-uptime";
@@ -35,6 +36,7 @@ export default async function GirisPage() {
         heading="Dolmuş Takip"
         subheading="Günlük hesabını kolayca kaydet"
         helpText={LOGIN_HELP_TEXT}
+        forgotPasswordText={VEHICLE_FORGOT_PASSWORD_TEXT}
         endpoint="/api/v1/auth/vehicle-login"
         identifierField={{
           id: "plate",

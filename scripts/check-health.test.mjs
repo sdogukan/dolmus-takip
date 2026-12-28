@@ -46,6 +46,20 @@ function assertTimedOut(result, base) {
   assert.ok(result.elapsedMs < LIMIT_MS + STARTUP_ALLOWANCE_MS, `exited after ${result.elapsedMs} ms`);
 }
 
+// elapsedMs varies per run: the rest of the line is compared byte-for-byte, elapsedMs is bounded
+// by the spawn-measured time, which always contains the script's own fetch-to-body window.
+function assertJsonLine(result, { status, body, url }) {
+  const lines = result.stdout.split('\n');
+  assert.equal(lines.length, 2, `stdout: ${JSON.stringify(result.stdout)}`);
+  assert.equal(lines[1], '');
+  const line = JSON.parse(lines[0]);
+  assert.deepEqual(Object.keys(line), ['status', 'body', 'elapsedMs', 'url']);
+  assert.ok(Number.isInteger(line.elapsedMs), `elapsedMs ${line.elapsedMs}`);
+  assert.ok(line.elapsedMs >= 0, `elapsedMs ${line.elapsedMs}`);
+  assert.ok(line.elapsedMs <= result.elapsedMs, `elapsedMs ${line.elapsedMs} > ${result.elapsedMs}`);
+  assert.equal(result.stdout, `${JSON.stringify({ status, body, elapsedMs: line.elapsedMs, url })}\n`);
+}
+
 function json(status, body) {
   return (req, res) => {
     res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -94,7 +108,7 @@ describe('check-health: completed responses', () => {
     const base = await startServer(t, json(200, body));
     const result = await runScript(base);
     assert.equal(result.code, 0);
-    assert.equal(result.stdout, `${JSON.stringify({ status: 200, body, url: `${base}/api/healthz` })}\n`);
+    assertJsonLine(result, { status: 200, body, url: `${base}/api/healthz` });
     assert.equal(result.stderr, '');
   });
 
@@ -103,7 +117,7 @@ describe('check-health: completed responses', () => {
     const base = await startServer(t, json(503, body));
     const result = await runScript(base);
     assert.equal(result.code, 1);
-    assert.equal(result.stdout, `${JSON.stringify({ status: 503, body, url: `${base}/api/healthz` })}\n`);
+    assertJsonLine(result, { status: 503, body, url: `${base}/api/healthz` });
     assert.equal(result.stderr, '');
   });
 
@@ -112,7 +126,7 @@ describe('check-health: completed responses', () => {
     const base = await startServer(t, json(200, body));
     const result = await runScript(base);
     assert.equal(result.code, 1);
-    assert.equal(result.stdout, `${JSON.stringify({ status: 200, body, url: `${base}/api/healthz` })}\n`);
+    assertJsonLine(result, { status: 200, body, url: `${base}/api/healthz` });
     assert.equal(result.stderr, '');
   });
 
@@ -123,7 +137,7 @@ describe('check-health: completed responses', () => {
     });
     const result = await runScript(base);
     assert.equal(result.code, 1);
-    assert.equal(result.stdout, `${JSON.stringify({ status: 200, body: {}, url: `${base}/api/healthz` })}\n`);
+    assertJsonLine(result, { status: 200, body: {}, url: `${base}/api/healthz` });
     assert.equal(result.stderr, '');
   });
 

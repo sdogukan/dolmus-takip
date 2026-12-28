@@ -13,16 +13,19 @@ const url = new URL('/api/healthz', base);
 const signal = AbortSignal.timeout(LIMIT_MS);
 let res;
 let body;
+let elapsedMs;
 try {
+  const started = performance.now();
   res = await fetch(url, { cache: 'no-store', signal });
   body = await res.json().catch((err) => {
     if (signal.aborted) throw err;
     return {};
   });
+  elapsedMs = Math.round(performance.now() - started);
 } catch (err) {
   if (!signal.aborted) throw err;
   console.error(`health check timed out: no complete response from ${url} within ${LIMIT_MS / 1000} s`);
   process.exit(1);
 }
-console.log(JSON.stringify({ status: res.status, body, url: url.href }));
+console.log(JSON.stringify({ status: res.status, body, elapsedMs, url: url.href }));
 process.exit(res.ok && body.status === 'ok' ? 0 : 1);

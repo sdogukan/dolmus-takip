@@ -153,6 +153,48 @@ describe('check-health: completed responses', () => {
   });
 });
 
+describe('check-health: help', () => {
+  const HELP =
+    'usage: node scripts/check-health.mjs <base-url>\n' +
+    'example: node scripts/check-health.mjs https://example.com\n';
+
+  function assertHelp(result) {
+    assert.equal(result.code, 0);
+    assert.equal(result.stdout, HELP);
+    assert.equal(result.stderr, '');
+  }
+
+  for (const flag of ['--help', '-h']) {
+    test(`${flag} alone: usage line then example line on stdout, exit 0`, async () => {
+      assertHelp(await runScript(flag));
+    });
+
+    for (const [order, argsFor] of [
+      ['after', (base) => [base, flag]],
+      ['before', (base) => [flag, base]],
+    ]) {
+      test(`${flag} ${order} the address: help on stdout, exit 0, no request sent`, async (t) => {
+        let requests = 0;
+        const base = await startServer(t, (req, res) => {
+          requests += 1;
+          json(200, { status: 'ok' })(req, res);
+        });
+        assertHelp(await runScript(...argsFor(base)));
+        assert.equal(requests, 0);
+      });
+    }
+  }
+
+  test('an argument that only starts with --help is not help: the address is still checked', async (t) => {
+    const body = { status: 'ok' };
+    const base = await startServer(t, json(200, body));
+    const result = await runScript(base, '--helpful');
+    assert.equal(result.code, 0);
+    assertJsonLine(result, { status: 200, body, url: `${base}/api/healthz` });
+    assert.equal(result.stderr, '');
+  });
+});
+
 test('no argument: usage line then example line on stderr, exit 2', async () => {
   const result = await runScript();
   assert.equal(result.code, 2);

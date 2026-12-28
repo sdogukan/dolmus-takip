@@ -2,10 +2,17 @@
 // Operator check: calls the public health endpoint and exits non-zero when it is not healthy.
 // Usage: node scripts/check-health.mjs https://example.com
 const LIMIT_MS = 15_000;
-const base = process.argv[2];
+const HELP = `usage: node scripts/check-health.mjs <base-url>
+example: node scripts/check-health.mjs https://example.com`;
+const args = process.argv.slice(2);
+// Any position counts: "<base-url> --help" must print help, not send a request.
+if (args.includes('--help') || args.includes('-h')) {
+  console.log(HELP);
+  process.exit(0);
+}
+const base = args[0];
 if (!base) {
-  console.error('usage: node scripts/check-health.mjs <base-url>');
-  console.error('example: node scripts/check-health.mjs https://example.com');
+  console.error(HELP);
   process.exit(2);
 }
 const url = new URL('/api/healthz', base);
